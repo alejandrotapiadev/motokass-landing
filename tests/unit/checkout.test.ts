@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkoutItemSchema, checkoutRequestSchema, fieldErrors } from '@/lib/commerce/checkout-schema';
 import { computeCheckoutTotals, mergeItems, priceItems, shippingCentsFor, type CatalogProductRow } from '@/lib/commerce/pricing';
-import { STORE_CONFIG, getDeliveryOptions, getStoreTrustPoints, isOnlineCheckoutConfigured, type StoreConfig } from '@/lib/commerce/store-config';
+import { NON_PENINSULAR_ES_PREFIXES, STORE_CONFIG, getDeliveryOptions, getStoreTrustPoints, isOnlineCheckoutConfigured, isPostalCodeServed, type StoreConfig } from '@/lib/commerce/store-config';
 import { getCheckoutOptions } from '@/lib/commerce/checkout';
 import { buildCheckoutSessionParams } from '@/lib/commerce/stripe-checkout';
 import { renderCustomerOrderEmail, renderStoreOrderEmail } from '@/lib/commerce/order-emails';
@@ -10,8 +10,20 @@ import type { OrderRecord } from '@/lib/commerce/orders-repo';
 const PID = '11111111-1111-4111-8111-111111111111';
 const VID = '22222222-2222-4222-8222-222222222222';
 
-const LIVE: StoreConfig = {
+/** Tienda sin ninguna política configurada (nada se afirma en la interfaz). */
+const BASE: StoreConfig = {
   ...STORE_CONFIG,
+  onlinePaymentEnabled: false,
+  legalTermsReviewed: false,
+  paymentMethods: [],
+  shipping: null,
+  returns: null,
+  pickupInStore: false,
+  tax: { pricesIncludeTax: true, rate: null },
+};
+
+const LIVE: StoreConfig = {
+  ...BASE,
   onlinePaymentEnabled: true,
   legalTermsReviewed: true,
   shipping: { flatRate: 4.95, freeFrom: 100, deliveryTime: '48 h', zones: 'Península', countries: ['ES'] },
@@ -127,6 +139,7 @@ describe('envío e impuestos', () => {
 
 describe('configuración de la tienda', () => {
   it('el pago online exige activación, términos revisados y un método de entrega', () => {
+    expect(isOnlineCheckoutConfigured(BASE)).toBe(false);
     expect(isOnlineCheckoutConfigured(STORE_CONFIG)).toBe(false);
     expect(isOnlineCheckoutConfigured({ ...LIVE, legalTermsReviewed: false })).toBe(false);
     expect(isOnlineCheckoutConfigured({ ...LIVE, shipping: null })).toBe(false);
@@ -135,13 +148,33 @@ describe('configuración de la tienda', () => {
   });
 
   it('no ofrece métodos de entrega no configurados', () => {
-    expect(getDeliveryOptions(STORE_CONFIG)).toEqual([]);
+    expect(getDeliveryOptions(BASE)).toEqual([]);
     expect(getDeliveryOptions(LIVE).map((o) => o.id)).toEqual(['shipping']);
   });
 
   it('«Pago seguro» solo aparece con el pago online operativo', () => {
     expect(getStoreTrustPoints(STORE_CONFIG).map((p) => p.key)).not.toContain('payment');
+    expect(getStoreTrustPoints(BASE).map((p) => p.key)).not.toContain('payment');
     expect(getStoreTrustPoints(LIVE).map((p) => p.key)).toContain('payment');
+  });
+});
+
+describe('zona de envío', () => {
+  const ship = { flatRate: 4.95, freeFrom: 99, deliveryTime: '48 h', zones: 'Península', countries: ['ES'], excludedPostalPrefixes: NON_PENINSULAR_ES_PREFIXES };
+
+  it('envía a la Península y excluye Baleares, Canarias, Ceuta y Melilla', () => {
+    expect(isPostalCodeServed(ship, 'ES', '05001')).toBe(true);
+    expect(isPostalCodeServed(ship, 'ES', '28013')).toBe(true);
+    for (const cp of ['07001', '35001', '38001', '51001', '52001']) {
+      expect(isPostalCodeServed(ship, 'ES', cp)).toBe(false);
+    }
+    expect(isPostalCodeServed(ship, 'PT', '1000-001')).toBe(false);
+  });
+
+  it('la configuración real cobra el envío salvo desde el umbral y ofrece recogida', () => {
+    expect(getDeliveryOptions(STORE_CONFIG).map((o) => o.id)).toEqual(['shipping', 'pickup']);
+    expect(STORE_CONFIG.shipping?.countries).toEqual(['ES']);
+    expect(isPostalCodeServed(STORE_CONFIG.shipping!, 'ES', '07001')).toBe(false);
   });
 });
 

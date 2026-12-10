@@ -171,6 +171,17 @@ describe("startCheckout (/api/checkout)", () => {
     expect(noPickup).toMatchObject({ ok: false, status: 400 });
   });
 
+  it("con envío solo a Península rechaza Baleares/Canarias sin crear pedido", async () => {
+    const { productId } = await seedProduct(db, { slug: "zona", price: 10, stock: 5 });
+    const item = [{ productId, sku: null, color: null, size: null, quantity: 1 }];
+    const peninsula = { ...deps, config: { ...CONFIG, shipping: { ...CONFIG.shipping!, excludedPostalPrefixes: ["07", "35", "38", "51", "52"] } } };
+    const r = await startCheckout(request(item, { address: { line1: "C/ Sol 1", city: "Palma", postalCode: "07001", province: "Illes Balears", country: "ES" } }), peninsula);
+    expect(r).toMatchObject({ ok: false, status: 400, fields: { "address.postalCode": expect.stringContaining("Península") } });
+    const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM orders");
+    expect(rows[0].n).toBe(0);
+    expect(gateway.created).toHaveLength(0);
+  });
+
   it("no funciona si el pago online no está configurado", async () => {
     const { productId } = await seedProduct(db, { slug: "off2", price: 10, stock: 5 });
     const r = await startCheckout(request([{ productId, sku: null, color: null, size: null, quantity: 1 }]), { ...deps, config: STORE_CONFIG });

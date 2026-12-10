@@ -45,10 +45,13 @@ describe('cart reducers', () => {
   });
 });
 
+/** Tienda sin ninguna política configurada. */
+const BASE: StoreConfig = { ...STORE_CONFIG, paymentMethods: [], shipping: null, returns: null, pickupInStore: false };
+
 describe('computeTotals', () => {
   it('sin política de envío: shipping null y total = subtotal', () => {
     const s = addLine(empty, { ...casco, quantity: 2 });
-    const t = computeTotals(s);
+    const t = computeTotals(s, BASE);
     expect(t.itemCount).toBe(2);
     expect(t.subtotal).toBe(200);
     expect(t.shipping).toBeNull();
@@ -73,12 +76,16 @@ describe('computeTotals', () => {
 
 describe('store-config: no afirma políticas no configuradas', () => {
   it('por defecto no muestra pago seguro, envíos, devoluciones ni recogida', () => {
-    const keys = getStoreTrustPoints().map((p) => p.key);
+    const keys = getStoreTrustPoints(BASE).map((p) => p.key);
     expect(keys).not.toContain('payment');
     expect(keys).not.toContain('shipping');
     expect(keys).not.toContain('returns');
     expect(keys).not.toContain('pickup');
     expect(keys).toContain('store');
+  });
+
+  it('con el pago apagado no promete «Pago seguro» aunque haya envíos configurados', () => {
+    expect(getStoreTrustPoints().map((p) => p.key)).not.toContain('payment');
   });
 });
 

@@ -20,7 +20,7 @@ import {
   shippingCentsFor,
   toCents,
 } from "./pricing";
-import { type DeliveryMethod, type StoreConfig, getDeliveryOptions, isOnlineCheckoutConfigured } from "./store-config";
+import { type DeliveryMethod, type StoreConfig, getDeliveryOptions, isOnlineCheckoutConfigured, isPostalCodeServed } from "./store-config";
 import { type PaymentGateway, buildCheckoutSessionParams } from "./stripe-checkout";
 
 export interface CheckoutDeps {
@@ -44,6 +44,7 @@ export const MESSAGES = {
   paymentStart: "No hemos podido iniciar el pago. Inténtalo de nuevo.",
   notFound: "No encontramos este pedido.",
   country: "Por ahora no enviamos a este país.",
+  zone: "Por ahora solo enviamos a la Península. Puedes elegir recogida en tienda o escribirnos por WhatsApp.",
   delivery: "Elige un método de entrega disponible.",
 } as const;
 
@@ -158,6 +159,9 @@ export async function startCheckout(
   const address = req.deliveryMethod === "shipping" ? req.address ?? null : null;
   if (address && !option.countries.includes(address.country)) {
     return fail(400, MESSAGES.country, { fields: { "address.country": MESSAGES.country } });
+  }
+  if (address && config.shipping && !isPostalCodeServed(config.shipping, address.country, address.postalCode)) {
+    return fail(400, MESSAGES.zone, { fields: { "address.postalCode": MESSAGES.zone } });
   }
 
   // Limpieza oportunista de reservas vencidas (no bloquea el checkout).
