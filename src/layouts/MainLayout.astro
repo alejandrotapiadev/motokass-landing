@@ -178,7 +178,9 @@ const canonicalUrl = canonical ?? new URL(Astro.url.pathname, "https://motokass.
 
 <script>
   import { initClickTracking } from "../lib/analytics";
+  import { initGa4 } from "../lib/ga4";
   initClickTracking();
+  initGa4(import.meta.env.PUBLIC_GA4_ID);
 </script>
 
 <style is:global>

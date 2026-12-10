@@ -228,6 +228,7 @@ describe('emails de pedido', () => {
     notes: '<img src=x onerror=alert(1)>', currency: 'eur', subtotal: 100, shippingAmount: 4.95, discountAmount: 0, taxAmount: null,
     pricesIncludeTax: true, total: 104.95, amountRefunded: 0, stripeCheckoutSessionId: 'cs', stripePaymentIntentId: 'pi', stockReserved: true,
     reservedUntil: null, requiresAttention: true, attentionReason: 'Importe distinto', paidAt: null, createdAt: '',
+    carrier: null, trackingNumber: null, trackingUrl: null, shippedAt: null, deliveredAt: null,
     items: [{ productId: null, variantId: null, sku: 'V-M', name: 'Casco', brand: 'Marca', variantName: 'Negro / Talla M', color: 'Negro', size: 'M', imageUrl: null, quantity: 1, unitPrice: 100, subtotal: 100 }],
   };
 

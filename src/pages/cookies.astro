@@ -2,6 +2,7 @@
 import MainLayout from "../layouts/MainLayout.astro";
 
 const FECHA_ACTUALIZACION = "16 de mayo de 2026";
+const ga4 = Boolean(import.meta.env.PUBLIC_GA4_ID);
 ---
 
 <MainLayout
@@ -48,6 +49,14 @@ const FECHA_ACTUALIZACION = "16 de mayo de 2026";
               <td>Mide el tráfico y el comportamiento de navegación de forma agregada y anónima para mejorar el sitio. Solo se activa con tu consentimiento.</td>
               <td>Sesión / 1 año</td>
             </tr>
+            {ga4 && (
+              <tr>
+                <td><code>_ga</code>, <code>_ga_*</code></td>
+                <td>Analítica (Google Analytics 4, Google Ireland Ltd.)</td>
+                <td>Distinguen visitantes y sesiones para medir visitas, búsquedas y compras de la tienda online. Solo se instalan si aceptas las cookies analíticas; no se usan con fines publicitarios.</td>
+                <td>2 años</td>
+              </tr>
+            )}
           </tbody>
         </table>
 
