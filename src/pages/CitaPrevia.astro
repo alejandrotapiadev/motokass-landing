@@ -1,8 +1,9 @@
 ---
 import MainLayout from "../layouts/MainLayout.astro";
+import { MOTIVOS_CITA } from "../lib/validacion";
 
 // ?motivo=prueba&moto=Rieju%20Aventura%20500 → llega desde las fichas de moto / home
-const MOTIVOS = ["mantenimiento", "revision", "reparacion", "diagnostico", "prueba", "otro"];
+const MOTIVOS: readonly string[] = MOTIVOS_CITA;
 const motivoParam = Astro.url.searchParams.get("motivo") ?? "";
 const motivoInicial = MOTIVOS.includes(motivoParam) ? motivoParam : "";
 const motoParam = (Astro.url.searchParams.get("moto") ?? "").slice(0, 80);

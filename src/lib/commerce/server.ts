@@ -40,7 +40,7 @@ export function getPaymentGateway(): PaymentGateway {
   return stripeGateway(getStripe());
 }
 
-const sendWithResend: EmailSender = async (msg) => {
+export const sendWithResend: EmailSender = async (msg) => {
   const { default: resend } = await import("../resend");
   const { error } = await resend.emails.send({
     from: env.RESEND_FROM!,

@@ -17,6 +17,23 @@ export interface ShippingPolicy {
   zones: string;
   /** Países admitidos en el checkout (ISO 3166-1 alfa-2), p.ej. ["ES"]. */
   countries: string[];
+  /**
+   * Prefijos de código postal (2 dígitos) a los que NO se envía aunque el país
+   * esté admitido. Para «Península»: Baleares (07), Las Palmas (35),
+   * Santa Cruz de Tenerife (38), Ceuta (51) y Melilla (52).
+   */
+  excludedPostalPrefixes?: string[];
+}
+
+/** Códigos postales de España fuera de la Península. */
+export const NON_PENINSULAR_ES_PREFIXES = ["07", "35", "38", "51", "52"];
+
+/** true si la dirección está dentro de la zona de envío configurada. */
+export function isPostalCodeServed(shipping: ShippingPolicy, country: string, postalCode: string): boolean {
+  if (!shipping.countries.includes(country)) return false;
+  if (country !== "ES" || !shipping.excludedPostalPrefixes?.length) return true;
+  const prefix = postalCode.trim().slice(0, 2);
+  return !shipping.excludedPostalPrefixes.includes(prefix);
 }
 
 export interface TaxConfig {
@@ -62,18 +79,39 @@ export interface StoreConfig {
   legalTermsReviewed: boolean;
 }
 
+/*
+ * Valores propuestos en el plan de venta 2027 (dic. 2026). Las cifras de envío
+ * (4,95 € y gratis desde 99 €) son provisionales: ajustarlas cuando lleguen las
+ * primeras cotizaciones de Sendcloud / Packlink.
+ *
+ * Para cobrar online faltan dos interruptores que solo puede activar el
+ * negocio: legalTermsReviewed (asesor revisa /condiciones-venta) y
+ * onlinePaymentEnabled (cuenta Stripe verificada + claves live en Vercel).
+ */
 export const STORE_CONFIG: StoreConfig = {
   currency: "EUR",
   onlinePaymentEnabled: false,
   manualOrderEnabled: true,
-  paymentMethods: [],
-  shipping: null,
-  returns: null,
-  pickupInStore: false,
+  paymentMethods: ["Tarjeta", "Apple Pay", "Google Pay"],
+  shipping: {
+    flatRate: 4.95,
+    freeFrom: 99,
+    deliveryTime: "48–72 h laborables",
+    zones: "Península",
+    countries: ["ES"],
+    excludedPostalPrefixes: NON_PENINSULAR_ES_PREFIXES,
+  },
+  returns: {
+    days: 14,
+    free: false,
+    details:
+      "Los gastos de devolución corren a cargo del cliente, salvo que el producto sea defectuoso o no se corresponda con el pedido.",
+  },
+  pickupInStore: true,
   promoCodesEnabled: false,
   sizeGuideAvailable: false,
   maxQuantityPerLine: 10,
-  tax: { pricesIncludeTax: true, rate: null },
+  tax: { pricesIncludeTax: true, rate: 0.21 },
   checkoutReservationMinutes: 30,
   legalTermsReviewed: false,
 };
@@ -108,7 +146,7 @@ export function getDeliveryOptions(config: StoreConfig = STORE_CONFIG): Delivery
     options.push({
       id: "pickup",
       label: "Recogida en tienda",
-      description: "En nuestra tienda de Ávila",
+      description: "Gratis · en nuestra tienda de Ávila, lista en 24 h laborables",
       price: 0,
       freeFrom: null,
       countries: [],

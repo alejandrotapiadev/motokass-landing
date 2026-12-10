@@ -90,8 +90,29 @@ export interface OrderRecord {
   attentionReason: string | null;
   paidAt: string | null;
   createdAt: string;
+  /** Envío (migración 20261210_venta_online). */
+  carrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
   items: OrderItemRecord[];
 }
+
+export type AdminOrderFilter = "to_ship" | "attention" | "shipped" | "done" | "pending" | "all";
+
+export const ADMIN_ORDER_FILTERS: AdminOrderFilter[] = ["to_ship", "attention", "shipped", "done", "pending", "all"];
+
+export interface FulfillmentUpdate {
+  status: FulfillmentStatus;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+}
+
+export type FulfillmentResult =
+  | { ok: true; changed: boolean; fulfillmentStatus: FulfillmentStatus; orderNumber: string }
+  | { ok: false; error: "not_found" | "invalid_status" | "not_paid" | "pickup_order" | "shipping_order" | "invalid_tracking_url" | "invalid_transition" };
 
 export interface NewOrderInput {
   idempotencyKey: string;
@@ -153,7 +174,7 @@ export function mapOrder(o: Json): OrderRecord {
     status: o.status,
     paymentStatus: o.payment_status,
     fulfillmentStatus: o.fulfillment_status,
-    accessTokenHash: o.access_token_hash,
+    accessTokenHash: o.access_token_hash ?? "",
     customerEmail: o.customer_email,
     customerName: o.customer_name,
     customerPhone: o.customer_phone ?? null,
@@ -176,6 +197,11 @@ export function mapOrder(o: Json): OrderRecord {
     attentionReason: o.attention_reason ?? null,
     paidAt: o.paid_at ?? null,
     createdAt: o.created_at,
+    carrier: o.carrier ?? null,
+    trackingNumber: o.tracking_number ?? null,
+    trackingUrl: o.tracking_url ?? null,
+    shippedAt: o.shipped_at ?? null,
+    deliveredAt: o.delivered_at ?? null,
     items: ((o.items ?? []) as Json[]).map((i) => ({
       productId: i.product_id ?? null,
       variantId: i.variant_id ?? null,
@@ -319,6 +345,25 @@ export function createOrdersRepo(rpc: RpcCaller) {
     async getOrder(orderId: string): Promise<OrderRecord | null> {
       const data = (await rpc("get_order_details", { p_order_id: orderId })) as Json | null;
       return data ? mapOrder(data) : null;
+    },
+
+    /* ── Panel /admin/pedidos ── */
+
+    async listOrdersForAdmin(filter: AdminOrderFilter, limit = 25, offset = 0): Promise<{ total: number; orders: OrderRecord[] }> {
+      const r = (await rpc("admin_list_orders", { p_filter: filter, p_limit: limit, p_offset: offset })) as Json | null;
+      return { total: Number(r?.total ?? 0), orders: ((r?.orders ?? []) as Json[]).map(mapOrder) };
+    },
+
+    async updateFulfillment(orderId: string, u: FulfillmentUpdate): Promise<FulfillmentResult> {
+      const r = (await rpc("admin_update_order_fulfillment", {
+        p_order_id: orderId,
+        p_status: u.status,
+        p_carrier: u.carrier ?? null,
+        p_tracking_number: u.trackingNumber ?? null,
+        p_tracking_url: u.trackingUrl ?? null,
+      })) as Json;
+      if (!r?.ok) return { ok: false, error: r?.error ?? "not_found" };
+      return { ok: true, changed: Boolean(r.changed), fulfillmentStatus: r.fulfillment_status, orderNumber: r.order_number };
     },
 
     async logEvent(orderId: string, type: string, data: Record<string, unknown> = {}): Promise<void> {

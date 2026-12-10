@@ -9,6 +9,9 @@ export function isFechaFutura(fecha: string): boolean {
   return citaDate >= hoy;
 }
 
+/** Motivos de cita admitidos (deben coincidir con citas_motivo_check en Supabase). */
+export const MOTIVOS_CITA = ["mantenimiento", "revision", "reparacion", "diagnostico", "prueba", "otro"] as const;
+
 export interface BodyCita {
   nombre?: string;
   email?: string;
@@ -23,6 +26,7 @@ export function validarCita(body: BodyCita): string | null {
   if (!nombre?.trim() || !email?.trim() || !fecha || !hora || !vehiculo?.trim() || !motivo) {
     return 'Faltan campos obligatorios';
   }
+  if (!(MOTIVOS_CITA as readonly string[]).includes(motivo)) return 'El motivo no es válido';
   if (!isValidEmail(email)) return 'El email no es válido';
   if (!isFechaFutura(fecha)) return 'La fecha no puede ser en el pasado';
   return null;

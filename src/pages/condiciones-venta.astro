@@ -44,7 +44,7 @@ const draft = !cfg.legalTermsReviewed;
           Titular: {SITE.name}, NIF {SITE.taxId}, con domicilio en {SITE.address.street}, {SITE.address.postalCode} {SITE.address.city} (España).
           Email: <a href={`mailto:${SITE.email}`}>{SITE.email}</a> · Teléfono: {SITE.phoneDisplay}.
         </p>
-        <p><mark class="pending">[PENDIENTE: datos registrales adicionales si proceden (razón social, inscripción…)]</mark></p>
+        {draft && <p><mark class="pending">[PENDIENTE: datos registrales adicionales si proceden (razón social, inscripción…)]</mark></p>}
 
         <h2>2. Objeto</h2>
         <p>
@@ -61,7 +61,7 @@ const draft = !cfg.legalTermsReviewed;
 
         <h2>4. Precios e impuestos</h2>
         <p>
-          Los precios se muestran en euros{cfg.tax.pricesIncludeTax ? " e incluyen el IVA" : ""}. Los gastos de entrega se indican
+          Los precios se muestran en euros{cfg.tax.pricesIncludeTax ? ` e incluyen el IVA${cfg.tax.rate != null ? ` (${Math.round(cfg.tax.rate * 100)} %)` : ""}` : ""}. Los gastos de entrega se indican
           antes del pago.
         </p>
         {cfg.tax.rate == null && <p><mark class="pending">[PENDIENTE: confirmar el tipo de IVA aplicable y su desglose]</mark></p>}
@@ -76,41 +76,99 @@ const draft = !cfg.legalTermsReviewed;
         <h2>6. Envío y entrega</h2>
         {cfg.shipping ? (
           <p>
-            Enviamos a {cfg.shipping.zones}. Plazo estimado: {cfg.shipping.deliveryTime}. Coste: {formatPrice(cfg.shipping.flatRate)}
+            Zona de envío: {cfg.shipping.zones}. Plazo estimado: {cfg.shipping.deliveryTime}. Coste: {formatPrice(cfg.shipping.flatRate)}
             {cfg.shipping.freeFrom != null && `, gratis en pedidos desde ${formatPrice(cfg.shipping.freeFrom)}`}.
           </p>
         ) : (
           <p><mark class="pending">[PENDIENTE: zonas, plazos, transportista y costes de envío]</mark></p>
         )}
-        {cfg.pickupInStore && <p>También puedes recoger tu pedido en nuestra tienda de {SITE.address.city}, {SITE.address.street}.</p>}
+        {cfg.shipping?.excludedPostalPrefixes?.length ? <p>De momento no realizamos envíos a Baleares, Canarias, Ceuta ni Melilla.</p> : null}
+        {cfg.pickupInStore && <p>También puedes recoger tu pedido gratis en nuestra tienda de {SITE.address.city}, {SITE.address.street}. Te avisaremos por email cuando esté listo.</p>}
+        <p>
+          En todo caso, entregaremos el pedido en un plazo máximo de 30 días naturales desde la compra. Si no pudiéramos cumplirlo
+          (por ejemplo, por falta de stock), te avisaremos y podrás cancelar el pedido con el reembolso íntegro de lo pagado.
+          El riesgo de pérdida o deterioro de los productos pasa a ti cuando tú, o quien indiques, los recibís.
+        </p>
 
         <h2>7. Derecho de desistimiento</h2>
         <p>
-          La normativa de consumo (Real Decreto Legislativo 1/2007) reconoce a los consumidores un derecho de desistimiento en las
-          compras a distancia.
+          Si compras como consumidor, tienes derecho a desistir del contrato en un plazo de <strong>14 días naturales</strong> sin
+          necesidad de justificación (arts. 102 y siguientes del Real Decreto Legislativo 1/2007). El plazo empieza el día en que
+          tú, o un tercero indicado por ti distinto del transportista, recibís el último producto del pedido.
         </p>
         <p>
-          <mark class="pending">[PENDIENTE (asesor legal): plazo, procedimiento para ejercerlo, formulario de desistimiento,
-          quién asume los costes de devolución, plazo de reembolso y posibles excepciones]</mark>
+          Para ejercerlo, comunícanoslo antes de que venza el plazo mediante una declaración inequívoca: un email a
+          <a href={`mailto:${SITE.email}`}>{SITE.email}</a> con tu número de pedido, por escrito en la tienda o usando el
+          <a href="#formulario-desistimiento">formulario de desistimiento</a> de esta página (su uso no es obligatorio).
+        </p>
+        <p>
+          <strong>Reembolso.</strong> Te devolveremos todos los pagos recibidos, incluidos los gastos de entrega estándar, sin demora y
+          como máximo en 14 días naturales desde que nos informes del desistimiento, por el mismo medio de pago que utilizaste.
+          Podremos retener el reembolso hasta haber recibido los productos o hasta que acredites su devolución.
+        </p>
+        <p>
+          <strong>Devolución de los productos.</strong> Debes enviarnos o entregarnos los productos en la tienda sin demora y, como
+          máximo, en 14 días naturales desde que nos comuniques el desistimiento.
+          {cfg.returns && !cfg.returns.free && " Los costes directos de la devolución corren de tu cuenta."}
+          Solo respondes de la disminución de valor que resulte de una manipulación distinta a la necesaria para comprobar la
+          naturaleza, las características y el funcionamiento del producto (por ejemplo, un casco o una prenda usados en
+          circulación o sin sus etiquetas).
+        </p>
+        <p>
+          <strong>Excepciones</strong> (art. 103 RDL 1/2007): no cabe el desistimiento en productos confeccionados conforme a tus
+          especificaciones o claramente personalizados, ni en productos precintados que no sean aptos para devolución por razones
+          de protección de la salud o de higiene y que hayan sido desprecintados tras la entrega.
         </p>
 
         <h2>8. Devoluciones y garantía</h2>
         {cfg.returns ? (
-          <p>Dispones de {cfg.returns.days} días para devolver tu pedido{cfg.returns.free ? " sin coste" : ""}. {cfg.returns.details}</p>
+          <p>Dispones de {cfg.returns.days} días naturales desde la recepción para devolver tu pedido{cfg.returns.free ? " sin coste" : ""}. {cfg.returns.details}</p>
         ) : (
           <p><mark class="pending">[PENDIENTE: política de devoluciones de la tienda]</mark></p>
         )}
-        <p><mark class="pending">[PENDIENTE (asesor legal): garantía legal de los productos y cómo solicitarla]</mark></p>
+        <p>
+          <strong>Garantía legal.</strong> Los productos nuevos tienen una garantía legal de conformidad de <strong>3 años</strong>
+          desde la entrega (art. 120 RDL 1/2007). Si un producto presenta un defecto, escríbenos con tu número de pedido y una
+          descripción o foto del problema: podrás elegir entre la reparación o la sustitución y, cuando proceda, la rebaja del precio
+          o la resolución del contrato. En ese caso los gastos de envío corren de nuestra cuenta. La garantía comercial adicional que
+          pueda ofrecer cada fabricante no limita estos derechos.
+        </p>
 
         <h2>9. Atención al cliente y reclamaciones</h2>
         <p>
           Para cualquier consulta o incidencia sobre un pedido, escríbenos a <a href={`mailto:${SITE.email}`}>{SITE.email}</a> o llama
-          al {SITE.phoneDisplay} indicando tu número de pedido.
+          al {SITE.phoneDisplay} indicando tu número de pedido. Responderemos lo antes posible y, en todo caso, en el plazo legal.
         </p>
-        <p><mark class="pending">[PENDIENTE (asesor legal): hojas de reclamaciones y sistema de resolución de conflictos aplicable]</mark></p>
+        <p>
+          Tenemos a tu disposición hojas de reclamaciones oficiales de la Junta de Castilla y León en nuestra tienda de
+          {` ${SITE.address.city}`}. También puedes dirigirte a la Oficina Municipal de Información al Consumidor de tu localidad o a
+          los servicios de consumo de tu comunidad autónoma.
+        </p>
 
         <h2>10. Legislación aplicable</h2>
-        <p><mark class="pending">[PENDIENTE (asesor legal): legislación y fuero aplicables a consumidores]</mark></p>
+        <p>
+          Estas condiciones se rigen por la legislación española. Si eres consumidor, para cualquier controversia serán competentes
+          los juzgados y tribunales de tu domicilio, sin perjuicio de los demás derechos que te reconozca la normativa de consumo.
+        </p>
+
+        {draft && (
+          <p><mark class="pending">[PENDIENTE (asesor legal): revisar estas condiciones antes de activar el pago online y fijar la fecha de publicación]</mark></p>
+        )}
+
+        <h2 id="formulario-desistimiento">Anexo · Modelo de formulario de desistimiento</h2>
+        <p>(Solo debes cumplimentar y enviar este formulario si deseas desistir del contrato.)</p>
+        <div class="legal-form">
+          <p>
+            A la atención de {SITE.name}, NIF {SITE.taxId}, {SITE.address.street}, {SITE.address.postalCode} {SITE.address.city}.
+            Email: {SITE.email}.
+          </p>
+          <p>Por la presente le comunico que desisto de mi contrato de venta del siguiente bien: ____________________</p>
+          <p>Número de pedido: ____________ · Pedido el / recibido el: ____________</p>
+          <p>Nombre del consumidor: ____________________</p>
+          <p>Domicilio del consumidor: ____________________</p>
+          <p>Firma del consumidor (solo si el presente formulario se presenta en papel): ____________</p>
+          <p>Fecha: ____________</p>
+        </div>
 
         <div class="legal-nav">
           <a href="/aviso-legal">Aviso legal →</a>
@@ -143,6 +201,8 @@ const draft = !cfg.legalTermsReviewed;
   .legal-card a { color: var(--color-primary, #1F3F7A); }
   .legal-draft { background: #fff8e6; border: 1px solid #f5d98b; border-radius: 0.5rem; padding: 0.75rem 1rem; color: #7a5a00 !important; }
   .pending { background: #fff3c4; padding: 0 0.2rem; }
+  .legal-form { border: 1.5px dashed #cbd5e1; border-radius: 0.75rem; padding: 1.25rem 1.5rem; background: #f8fafc; }
+  .legal-form p { margin: 0 0 0.5rem; }
   .legal-nav { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid #f1f5f9; }
   .legal-nav a {
     font-size: 0.88rem; font-weight: 600; color: var(--color-primary, #1F3F7A); text-decoration: none;

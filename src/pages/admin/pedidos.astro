@@ -1,0 +1,291 @@
+---
+/**
+ * Panel de pedidos de la tienda online: listado, detalle y estado de envío.
+ * Los reembolsos se hacen desde el panel de Stripe (el webhook actualiza el
+ * pedido solo).
+ */
+import { esTokenValido } from "../../lib/adminSession";
+import { getOrdersRepo, isSameOrigin, sendWithResend } from "../../lib/commerce/server";
+import { renderFulfillmentEmail } from "../../lib/commerce/order-emails";
+import {
+  FILTER_LABELS,
+  FULFILLMENT_ERRORS,
+  FULFILLMENT_LABELS,
+  ORDER_STATUS_LABELS,
+  nextFulfillmentSteps,
+  parseFilter,
+} from "../../lib/commerce/admin-orders";
+import type { AdminOrderFilter, FulfillmentStatus, OrderRecord } from "../../lib/commerce/orders-repo";
+import { formatPrice } from "../../lib/catalog/types";
+
+if (!(await esTokenValido(Astro.cookies.get("admin_session")?.value))) {
+  return Astro.redirect("/admin");
+}
+
+const url = new URL(Astro.request.url);
+const filtro = parseFilter(url.searchParams.get("filtro"));
+const pagina = Math.max(1, parseInt(url.searchParams.get("page") ?? "1", 10) || 1);
+const POR_PAGINA = 20;
+
+const dbConfigurada = Boolean(import.meta.env.SUPABASE_URL && import.meta.env.SUPABASE_SERVICE_ROLE_KEY);
+
+// Cambio de estado de envío (POST → redirect para no reenviar al recargar)
+if (Astro.request.method === "POST") {
+  if (!isSameOrigin(Astro.request)) return new Response("Forbidden", { status: 403 });
+  const data = await Astro.request.formData();
+  const id = data.get("id")?.toString() ?? "";
+  const status = data.get("status")?.toString() as FulfillmentStatus;
+  const back = new URL("/admin/pedidos", url);
+  back.searchParams.set("filtro", data.get("filtro")?.toString() || filtro);
+  try {
+    const repo = await getOrdersRepo();
+    const r = await repo.updateFulfillment(id, {
+      status,
+      carrier: data.get("carrier")?.toString() ?? null,
+      trackingNumber: data.get("tracking")?.toString() ?? null,
+      trackingUrl: data.get("trackingUrl")?.toString() ?? null,
+    });
+    if (!r.ok) {
+      back.searchParams.set("error", FULFILLMENT_ERRORS[r.error] ?? r.error);
+    } else {
+      back.searchParams.set("ok", `Pedido ${r.orderNumber}: ${FULFILLMENT_LABELS[r.fulfillmentStatus]}`);
+      // Aviso al cliente (best effort: el estado ya está guardado)
+      if (r.changed && data.get("notify") === "on") {
+        const order = await repo.getOrder(id);
+        const email = order && renderFulfillmentEmail(order);
+        if (order && email) {
+          try {
+            await sendWithResend({ ...email, to: order.customerEmail });
+            await repo.logEvent(id, "fulfillment_email_sent", { status: order.fulfillmentStatus });
+            back.searchParams.set("ok", `${back.searchParams.get("ok")} · email enviado al cliente`);
+          } catch {
+            back.searchParams.set("error", "Estado guardado, pero no se pudo enviar el email al cliente.");
+          }
+        }
+      }
+    }
+  } catch (e) {
+    back.searchParams.set("error", "No se pudo actualizar el pedido. ¿Está aplicada la migración 20261210_venta_online.sql?");
+  }
+  return Astro.redirect(back.pathname + back.search);
+}
+
+let orders: OrderRecord[] = [];
+let total = 0;
+let loadError: string | null = null;
+if (dbConfigurada) {
+  try {
+    const repo = await getOrdersRepo();
+    ({ orders, total } = await repo.listOrdersForAdmin(filtro, POR_PAGINA, (pagina - 1) * POR_PAGINA));
+  } catch (e) {
+    loadError = "No se pudieron cargar los pedidos. Comprueba que las migraciones de pedidos están aplicadas en Supabase.";
+  }
+} else {
+  loadError = "Supabase no está configurado en este entorno.";
+}
+
+const totalPags = Math.max(1, Math.ceil(total / POR_PAGINA));
+const okMsg = url.searchParams.get("ok");
+const errMsg = url.searchParams.get("error");
+
+const fmtFecha = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }) : "—";
+
+const filtros = Object.entries(FILTER_LABELS) as [AdminOrderFilter, string][];
+const stripeDashboard = (pi: string | null) => (pi ? `https://dashboard.stripe.com/payments/${encodeURIComponent(pi)}` : null);
+---
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Pedidos · MOTOKASS Admin</title>
+  <link rel="icon" href="/favicon.svg" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f1f5f9; min-height: 100vh; color: #1f2937; }
+    .topbar { background: #1F3F7A; padding: .9rem 2rem; display: flex; align-items: center; justify-content: space-between; color: white; flex-wrap: wrap; gap: .75rem; }
+    .topbar h1 { font-size: 1.1rem; font-weight: 700; }
+    .topbar a { color: rgba(255,255,255,.75); font-size: .875rem; text-decoration: none; }
+    .topbar a:hover { color: white; }
+    .content { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+    .filtros { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+    .filtros a { padding: .45rem .9rem; border-radius: 999px; background: white; border: 1.5px solid #e5e7eb; color: #374151; text-decoration: none; font-size: .85rem; font-weight: 600; }
+    .filtros a.active { background: #1F3F7A; border-color: #1F3F7A; color: white; }
+    .msg { padding: .75rem 1rem; border-radius: 8px; margin-bottom: 1rem; font-size: .9rem; }
+    .msg--ok { background: #dcfce7; color: #14532d; }
+    .msg--err { background: #fee2e2; color: #7f1d1d; }
+    .vacio { background: white; border-radius: 10px; padding: 2rem; text-align: center; color: #6b7280; }
+    details.pedido { background: white; border-radius: 10px; margin-bottom: .75rem; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+    details.pedido[open] { box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+    summary { list-style: none; cursor: pointer; padding: 1rem 1.25rem; display: grid; grid-template-columns: 7rem 1fr auto auto; gap: 1rem; align-items: center; }
+    summary::-webkit-details-marker { display: none; }
+    .num { font-weight: 700; color: #1F3F7A; }
+    .cliente small { display: block; color: #6b7280; font-size: .8rem; }
+    .total { font-weight: 700; text-align: right; }
+    .badges { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+    .badge { font-size: .72rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; background: #e5e7eb; white-space: nowrap; }
+    .b-paid { background: #dcfce7; color: #14532d; }
+    .b-pending { background: #fef9c3; color: #713f12; }
+    .b-cancelled, .b-refunded, .b-attn { background: #fee2e2; color: #7f1d1d; }
+    .b-ship { background: #e0f2fe; color: #075985; }
+    .detalle { padding: 0 1.25rem 1.25rem; border-top: 1px solid #f1f5f9; display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.5rem; }
+    .detalle h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: #6b7280; margin: 1rem 0 .5rem; }
+    table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+    td, th { padding: .4rem .3rem; border-bottom: 1px solid #f1f5f9; text-align: left; }
+    td.r, th.r { text-align: right; }
+    .attn { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: .6rem .8rem; border-radius: 8px; font-size: .85rem; margin-top: 1rem; }
+    form.envio { display: grid; gap: .5rem; }
+    form.envio input[type=text], form.envio input[type=url] { width: 100%; padding: .5rem .6rem; border: 1.5px solid #e5e7eb; border-radius: 6px; font-size: .85rem; }
+    form.envio label { font-size: .8rem; color: #374151; }
+    .acciones { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .25rem; }
+    .acciones button { padding: .55rem .9rem; border: 0; border-radius: 6px; background: #1F3F7A; color: white; font-weight: 700; cursor: pointer; font-size: .85rem; }
+    .acciones button.sec { background: white; color: #1F3F7A; border: 1.5px solid #1F3F7A; }
+    .meta { font-size: .85rem; line-height: 1.6; }
+    .meta a { color: #1F3F7A; }
+    .paginacion { display: flex; gap: .4rem; justify-content: center; margin-top: 1.25rem; }
+    .paginacion a { min-width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1.5px solid #e5e7eb; background: white; color: #374151; text-decoration: none; font-weight: 600; font-size: .85rem; }
+    .paginacion a.active { background: #1F3F7A; border-color: #1F3F7A; color: white; }
+    @media (max-width: 760px) {
+      summary { grid-template-columns: 1fr auto; }
+      .badges { grid-column: 1 / -1; justify-content: flex-start; }
+      .detalle { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>MOTOKASS Admin · Pedidos</h1>
+  <div style="display:flex;gap:1.5rem;align-items:center;flex-wrap:wrap;">
+    <a href="/admin/citas">Citas</a>
+    <a href="/admin/suscriptores">Suscriptores</a>
+    <a href="/">← Volver a la web</a>
+    <a href="/admin/logout">Cerrar sesión</a>
+  </div>
+</div>
+
+<div class="content">
+  <nav class="filtros" aria-label="Filtrar pedidos">
+    {filtros.map(([k, label]) => (
+      <a href={`/admin/pedidos?filtro=${k}`} class={k === filtro ? "active" : ""}>{label}</a>
+    ))}
+  </nav>
+
+  {okMsg && <div class="msg msg--ok">{okMsg}</div>}
+  {errMsg && <div class="msg msg--err">{errMsg}</div>}
+  {loadError && <div class="msg msg--err">{loadError}</div>}
+
+  {!loadError && orders.length === 0 && (
+    <div class="vacio">No hay pedidos en «{FILTER_LABELS[filtro]}».</div>
+  )}
+
+  {orders.map((o) => {
+    const steps = nextFulfillmentSteps(o);
+    const payBadge = o.status === "paid" || o.status === "completed" ? "b-paid" : o.status === "pending" ? "b-pending" : "b-cancelled";
+    const stripeUrl = stripeDashboard(o.stripePaymentIntentId);
+    return (
+      <details class="pedido">
+        <summary>
+          <span class="num">{o.orderNumber}</span>
+          <span class="cliente">
+            {o.customerName}
+            <small>{fmtFecha(o.paidAt ?? o.createdAt)} · {o.deliveryMethod === "pickup" ? "Recogida en tienda" : `Envío · ${o.shippingAddress?.city ?? ""}`}</small>
+          </span>
+          <span class="badges">
+            {o.requiresAttention && <span class="badge b-attn">Revisar</span>}
+            <span class={`badge ${payBadge}`}>{ORDER_STATUS_LABELS[o.status]}</span>
+            {(o.status === "paid" || o.status === "completed") && <span class="badge b-ship">{FULFILLMENT_LABELS[o.fulfillmentStatus]}</span>}
+          </span>
+          <span class="total">{formatPrice(o.total)}</span>
+        </summary>
+
+        <div class="detalle">
+          <div>
+            <h3>Productos</h3>
+            <table>
+              <thead><tr><th>Producto</th><th class="r">Cant.</th><th class="r">Total</th></tr></thead>
+              <tbody>
+                {o.items.map((i) => (
+                  <tr>
+                    <td>{i.brand} {i.name}{i.variantName && <><br /><small>{i.variantName}</small></>}{i.sku && <><br /><small>SKU {i.sku}</small></>}</td>
+                    <td class="r">{i.quantity}</td>
+                    <td class="r">{formatPrice(i.subtotal)}</td>
+                  </tr>
+                ))}
+                <tr><td colspan="2" class="r">Envío</td><td class="r">{o.shippingAmount === 0 ? "Gratis" : formatPrice(o.shippingAmount)}</td></tr>
+                {o.discountAmount > 0 && <tr><td colspan="2" class="r">Descuento</td><td class="r">-{formatPrice(o.discountAmount)}</td></tr>}
+                {o.amountRefunded > 0 && <tr><td colspan="2" class="r">Reembolsado</td><td class="r">-{formatPrice(o.amountRefunded)}</td></tr>}
+                <tr><td colspan="2" class="r"><strong>Total</strong></td><td class="r"><strong>{formatPrice(o.total)}</strong></td></tr>
+              </tbody>
+            </table>
+            {o.requiresAttention && <div class="attn"><strong>Requiere revisión:</strong> {o.attentionReason}</div>}
+            {o.notes && (<><h3>Notas del cliente</h3><p class="meta" style="white-space:pre-wrap;">{o.notes}</p></>)}
+          </div>
+
+          <div>
+            <h3>Cliente</h3>
+            <p class="meta">
+              {o.customerName}<br />
+              <a href={`mailto:${o.customerEmail}`}>{o.customerEmail}</a>
+              {o.customerPhone && <><br /><a href={`tel:${o.customerPhone}`}>{o.customerPhone}</a></>}
+            </p>
+            {o.deliveryMethod === "shipping" && o.shippingAddress && (
+              <>
+                <h3>Dirección de envío</h3>
+                <p class="meta">
+                  {o.shippingAddress.line1}{o.shippingAddress.line2 && <><br />{o.shippingAddress.line2}</>}<br />
+                  {o.shippingAddress.postalCode} {o.shippingAddress.city} ({o.shippingAddress.province})
+                </p>
+              </>
+            )}
+            <h3>Envío</h3>
+            <p class="meta">
+              {o.carrier || o.trackingNumber ? <>{o.carrier ?? "—"} · {o.trackingNumber ?? "—"}<br /></> : null}
+              {o.trackingUrl && <><a href={o.trackingUrl} target="_blank" rel="noopener noreferrer">Ver seguimiento</a><br /></>}
+              Pagado: {fmtFecha(o.paidAt)}{o.shippedAt && <> · Salida: {fmtFecha(o.shippedAt)}</>}{o.deliveredAt && <> · Entregado: {fmtFecha(o.deliveredAt)}</>}
+              {stripeUrl && <><br /><a href={stripeUrl} target="_blank" rel="noopener noreferrer">Ver pago en Stripe (reembolsos)</a></>}
+            </p>
+
+            {steps.length > 0 && (
+              <form method="post" class="envio">
+                <input type="hidden" name="id" value={o.id} />
+                <input type="hidden" name="filtro" value={filtro} />
+                {o.deliveryMethod === "shipping" && o.fulfillmentStatus !== "shipped" && (
+                  <>
+                    <label>Transportista<input type="text" name="carrier" maxlength="60" placeholder="Correos, InPost, GLS…" value={o.carrier ?? ""} /></label>
+                    <label>Nº de seguimiento<input type="text" name="tracking" maxlength="80" value={o.trackingNumber ?? ""} /></label>
+                    <label>Enlace de seguimiento (opcional)<input type="url" name="trackingUrl" placeholder="https://…" value={o.trackingUrl ?? ""} /></label>
+                  </>
+                )}
+                {steps.some((s) => s === "shipped" || s === "ready_for_pickup") && (
+                  <label><input type="checkbox" name="notify" checked /> Avisar al cliente por email</label>
+                )}
+                <div class="acciones">
+                  {steps.map((s, idx) => (
+                    <button type="submit" name="status" value={s} class={idx < steps.length - 1 ? "sec" : ""}>
+                      Marcar «{FULFILLMENT_LABELS[s]}»
+                    </button>
+                  ))}
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      </details>
+    );
+  })}
+
+  {totalPags > 1 && (
+    <nav class="paginacion" aria-label="Páginas">
+      {Array.from({ length: totalPags }, (_, i) => i + 1).map((p) => (
+        <a href={`/admin/pedidos?filtro=${filtro}&page=${p}`} class={p === pagina ? "active" : ""}>{p}</a>
+      ))}
+    </nav>
+  )}
+</div>
+
+</body>
+</html>

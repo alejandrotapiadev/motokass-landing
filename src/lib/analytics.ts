@@ -2,10 +2,10 @@
  * Capa de analytics desacoplada.
  *
  * Los componentes llaman a track("add_to_cart", {...}) sin saber qué
- * herramienta hay detrás. Hoy no hay ninguna herramienta de eventos
- * configurada: los eventos se emiten como CustomEvent "mk:track" en window
- * y se empujan a window.dataLayer SOLO si ya existe (p.ej. si en el futuro
- * se instala GTM/GA4). Para conectar otra herramienta, registrar un adapter.
+ * herramienta hay detrás. Los eventos se emiten como CustomEvent
+ * "mk:track" en window y, con consentimiento, se envían a GA4 si
+ * PUBLIC_GA4_ID está definida (lib/ga4.ts). Para conectar otra herramienta,
+ * registrar un adapter.
  *
  * Respeta el consentimiento de cookies existente (localStorage cookie_consent).
  */
@@ -59,8 +59,10 @@ export function track(event: AnalyticsEvent, params: AnalyticsParams = {}): void
 
   if (!hasConsent()) return;
 
-  const w = window as unknown as { dataLayer?: unknown[] };
-  if (Array.isArray(w.dataLayer)) w.dataLayer.push({ event, ...params });
+  // Con gtag.js (GA4, ver lib/ga4.ts) los eventos van por su adapter; el
+  // push plano solo sirve para un contenedor de GTM.
+  const w = window as unknown as { dataLayer?: unknown[]; gtag?: unknown };
+  if (Array.isArray(w.dataLayer) && typeof w.gtag !== "function") w.dataLayer.push({ event, ...params });
 
   for (const a of adapters) {
     try {
