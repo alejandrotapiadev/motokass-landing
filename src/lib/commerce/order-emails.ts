@@ -149,3 +149,45 @@ export async function sendOrderEmails(orderId: string, deps: { repo: OrdersRepo;
   if (errors.length) throw new Error(`order_email_failed ${order.orderNumber} (${errors.join("; ")})`);
   return sent;
 }
+
+/**
+ * Aviso al cliente cuando el pedido sale (enviado) o está listo para recoger.
+ * Lo envía el panel /admin/pedidos al cambiar el estado; null si el estado
+ * no requiere aviso.
+ */
+export function renderFulfillmentEmail(o: OrderRecord): Omit<EmailMessage, "to"> | null {
+  const footer = `<p style="margin-top:28px;">¿Alguna duda? Responde a este email o llámanos al ${esc(SITE.phoneDisplay)}.</p>
+    <p style="color:#888;font-size:12px;">${esc(SITE.name)} · ${esc(SITE.address.street)}, ${esc(SITE.address.postalCode)} ${esc(SITE.address.city)}</p>`;
+
+  if (o.fulfillmentStatus === "shipped") {
+    const tracking = o.trackingNumber
+      ? `<p><strong>Transportista:</strong> ${esc(o.carrier ?? "—")}<br><strong>Nº de seguimiento:</strong> ${esc(o.trackingNumber)}</p>
+         ${o.trackingUrl ? `<p><a href="${esc(o.trackingUrl)}" style="display:inline-block;background:#1F3F7A;color:white;padding:10px 18px;border-radius:8px;text-decoration:none;">Seguir mi envío</a></p>` : ""}`
+      : "";
+    return {
+      subject: `Tu pedido ${o.orderNumber} está en camino — ${SITE.name}`,
+      html: layout(`Pedido ${esc(o.orderNumber)} enviado`, "Ya está en camino", `
+        <p>Hola ${esc(o.customerName)},</p>
+        <p>Tu pedido <strong>${esc(o.orderNumber)}</strong> ha salido de nuestra tienda.</p>
+        ${tracking}
+        <h3 style="margin:24px 0 8px;font-size:15px;">Dirección de envío</h3>
+        ${addressBlock(o)}
+        ${footer}`),
+      replyTo: SITE.email,
+    };
+  }
+
+  if (o.fulfillmentStatus === "ready_for_pickup") {
+    return {
+      subject: `Tu pedido ${o.orderNumber} está listo para recoger — ${SITE.name}`,
+      html: layout(`Pedido ${esc(o.orderNumber)} listo`, "Ya puedes pasar a recogerlo", `
+        <p>Hola ${esc(o.customerName)},</p>
+        <p>Tu pedido <strong>${esc(o.orderNumber)}</strong> ya está preparado. Puedes recogerlo en horario de tienda indicando tu número de pedido.</p>
+        ${addressBlock(o)}
+        ${footer}`),
+      replyTo: SITE.email,
+    };
+  }
+
+  return null;
+}

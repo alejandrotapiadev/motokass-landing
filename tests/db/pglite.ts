@@ -26,7 +26,7 @@ export function pgliteRpc(db: PGlite, role = "service_role"): RpcCaller {
   };
 }
 
-const MIGRATIONS = ["20260928_equipment.sql", "20260929_orders.sql"];
+const MIGRATIONS = ["20260928_equipment.sql", "20260929_orders.sql", "20261210_venta_online.sql"];
 
 export async function createTestDb(): Promise<PGlite> {
   const db = new PGlite();

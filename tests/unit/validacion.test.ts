@@ -65,6 +65,8 @@ describe('validarCita', () => {
     expect(validarCita({ ...base, hora: '' })).toBeTruthy();
     expect(validarCita({ ...base, vehiculo: '  ' })).toBeTruthy();
     expect(validarCita({ ...base, motivo: '' })).toBeTruthy();
+    expect(validarCita({ ...base, motivo: 'inventado' })).toBe('El motivo no es válido');
+    expect(validarCita({ ...base, motivo: 'prueba' })).toBeNull();
   });
 
   it('detecta email inválido', () => {
