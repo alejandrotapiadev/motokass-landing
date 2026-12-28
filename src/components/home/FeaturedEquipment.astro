@@ -1,12 +1,11 @@
 ---
 import Icon from "../ui/Icon.astro";
 import ProductGrid from "../commerce/ProductGrid";
-import { getFeaturedEquipment } from "../../lib/catalog/equipment";
-import { EQUIPMENT_CATEGORIES } from "../../lib/catalog/equipment-categories";
+import { getBestSellers } from "../../lib/catalog/equipment";
+import { toListItem } from "../../lib/catalog/equipment-mapper";
 import { whatsappUrl } from "../../lib/site";
 
-const { products, source } = await getFeaturedEquipment(4);
-const icons = Object.fromEntries(EQUIPMENT_CATEGORIES.map((c) => [c.slug, c.icon]));
+const { products, source } = await getBestSellers(4);
 ---
 
 <section class="section section--alt" aria-labelledby="featured-eq-title">
@@ -23,7 +22,7 @@ const icons = Object.fromEntries(EQUIPMENT_CATEGORIES.map((c) => [c.slug, c.icon
     {source === "mock" && <p class="dev-mock-banner">Datos DEMO de desarrollo — no son productos reales</p>}
 
     {products.length > 0 ? (
-      <ProductGrid products={products} icons={icons} client:visible />
+      <ProductGrid products={products.map(toListItem)} />
     ) : (
       <div class="empty-state">
         <strong>Nuestro catálogo online de equipamiento llega muy pronto.</strong>

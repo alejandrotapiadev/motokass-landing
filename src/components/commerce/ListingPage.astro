@@ -1,0 +1,72 @@
+---
+/** Página de listado: tienda completa, categoría, uso o marca. */
+import MainLayout from "../../layouts/MainLayout.astro";
+import Breadcrumbs from "../ui/Breadcrumbs.astro";
+import EquipmentListing from "./EquipmentListing";
+import type { EquipmentResult } from "../../lib/catalog/equipment";
+import { toListItem } from "../../lib/catalog/equipment-mapper";
+import { byRelevance } from "../../lib/catalog/equipment-filters";
+import { absoluteUrl, whatsappUrl } from "../../lib/site";
+
+interface Props {
+  title: string;
+  description: string;
+  h1: string;
+  intro: string;
+  crumbs: { label: string; href?: string }[];
+  result: EquipmentResult;
+  baseUrl: string;
+  noun: string;
+  categorySlug?: string | null;
+  mixed?: boolean;
+  allLabel?: string;
+}
+const { title, description, h1, intro, crumbs, result, baseUrl, noun, categorySlug = null, mixed = false, allLabel } = Astro.props;
+const { products, source } = result;
+// Solo se promete «está en la tienda» si es verdad para todo lo que sale
+const allInShop = products.length > 0 && products.every((p) => p.supplierLeadDays == null);
+
+const itemList = {
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  name: h1,
+  numberOfItems: products.length,
+  itemListElement: [...products].sort(byRelevance).slice(0, 30).map((p, i) => ({ "@type": "ListItem", position: i + 1, url: absoluteUrl(p.url), name: p.name })),
+};
+---
+
+<MainLayout title={title} description={description} noindex={source === "mock" || (mixed && products.length === 0)}>
+  {products.length > 0 && <script slot="head" type="application/ld+json" is:inline set:html={JSON.stringify(itemList)} />}
+  <div class="container lp">
+    <Breadcrumbs items={crumbs} />
+    <h1 class="page-title">{h1}</h1>
+    <p class="lp__intro">{intro}{allInShop && " Todo lo que ves está en la tienda de Ávila: puedes recibirlo en casa o pasar a probártelo."}</p>
+    <slot name="top" />
+    {source === "mock" && <p class="dev-mock-banner">Datos de demostración: no son productos reales</p>}
+    <EquipmentListing
+      client:load
+      products={products.map(toListItem)}
+      baseUrl={baseUrl}
+      categorySlug={categorySlug}
+      mixed={mixed}
+      allLabel={allLabel}
+      noun={noun}
+      initialQuery={Astro.url.searchParams.toString()}
+      helpUrl={whatsappUrl(`Hola, busco ${noun} y quería que me ayudéis a elegir: `)}
+      now={Date.now()}
+    />
+    <slot />
+  </div>
+</MainLayout>
+
+<style>
+.lp { padding-top: 1.1rem; padding-bottom: 4rem; }
+.lp .page-title { margin-top: 1.25rem; }
+.lp__intro { color: var(--text-2); max-width: 62ch; line-height: 1.6; margin: .8rem 0 1.5rem; }
+.lp .dev-mock-banner { margin: 0 0 1rem; }
+@media (max-width: 760px) {
+  .lp { padding-top: .8rem; }
+  .lp .page-title { margin-top: .9rem; }
+  .lp__intro { font-size: .92rem; margin: .6rem 0 1rem; }
+}
+</style>

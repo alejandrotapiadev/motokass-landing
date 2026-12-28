@@ -69,6 +69,7 @@ export interface ProductColor {
 }
 
 export interface ProductVariant {
+  id?: string;
   sku: string;
   color: string | null;
   size: string | null;

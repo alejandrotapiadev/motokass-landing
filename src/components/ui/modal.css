@@ -1,0 +1,22 @@
+.mdl { border: 0; padding: 0; background: none; color: var(--text); max-width: none; max-height: none; }
+.mdl::backdrop { background: rgba(14, 15, 18, .55); animation: mdl-fade .2s var(--ease); }
+.mdl__box { display: flex; flex-direction: column; background: #fff; overflow: hidden; }
+.mdl__head { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 1.6rem; border-bottom: 1px solid var(--line); }
+.mdl__head button { flex: none; background: none; border: 0; color: inherit; padding: .5rem; margin: -.5rem; cursor: pointer; }
+
+.mdl--modal { width: min(860px, 100vw - 2rem); margin: auto; }
+.mdl--modal .mdl__box { border-radius: 10px; box-shadow: var(--shadow-2); max-height: calc(100dvh - 2rem); overflow-y: auto; animation: mdl-in .22s var(--ease); }
+
+.mdl--side { width: min(440px, 100vw); height: 100dvh; margin: 0 0 0 auto; }
+.mdl--side .mdl__box { height: 100%; animation: mdl-side .25s var(--ease); }
+
+@keyframes mdl-fade { from { opacity: 0; } }
+@keyframes mdl-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes mdl-side { from { transform: translateX(100%); } }
+
+@media (max-width: 760px) {
+  .mdl--modal { width: 100vw; margin: 0; height: 100dvh; }
+  .mdl--modal .mdl__box { border-radius: 0; height: 100%; max-height: none; }
+  .mdl__head { padding: 1rem 1.1rem; }
+  .mdl__head .sub-title { font-size: 1.35rem; }
+}

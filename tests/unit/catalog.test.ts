@@ -99,9 +99,10 @@ describe('equipment filters', () => {
 
   it('filtra por tipo, color y talla con stock', () => {
     expect(applyFilters(cascos, { ...EMPTY_FILTERS, types: ['modular'] })).toHaveLength(1);
-    expect(applyFilters(cascos, { ...EMPTY_FILTERS, colors: ['Rojo'] }).map((p) => p.slug)).toEqual(['demo-casco-off-road']);
-    const jetEnStock = applyFilters(cascos, { ...EMPTY_FILTERS, inStockOnly: true }).some((p) => p.slug === 'demo-casco-jet');
-    expect(jetEnStock).toBe(false);
+    expect(applyFilters(cascos, { ...EMPTY_FILTERS, colors: ['Blanco'] }).map((p) => p.slug)).toContain('demo-casco-integral');
+    const jet = (includeSoldOut: boolean) => applyFilters(cascos, { ...EMPTY_FILTERS, includeSoldOut }).some((p) => p.slug === 'demo-casco-jet');
+    expect(jet(false)).toBe(false);
+    expect(jet(true)).toBe(true);
   });
 
   it('ordena por precio', () => {
@@ -111,13 +112,14 @@ describe('equipment filters', () => {
 
   it('facetas respetan el orden de la categoría', () => {
     const cat = getCategory('cascos')!;
-    const f = computeFacets(cascos, cat.types, cat.sizeScale);
-    expect(f.sizes.map((s) => s.value)).toEqual(['S', 'M', 'L', 'XL']);
+    const f = computeFacets(cascos, { types: cat.types });
+    const sizes = f.sizeGroups.find((g) => g.key === 'ropa')!.sizes;
+    expect(sizes.filter((s) => ['S', 'M', 'L', 'XL'].includes(s))).toEqual(['S', 'M', 'L', 'XL']);
     expect(f.types[0].value).toBe('integral');
   });
 
   it('serializa filtros en la URL ida y vuelta', () => {
-    const f = { ...EMPTY_FILTERS, types: ['integral', 'jet'], sizes: ['M'], inStockOnly: true, priceMax: 200 };
+    const f = { ...EMPTY_FILTERS, types: ['integral', 'jet'], sizes: { ...EMPTY_FILTERS.sizes, ropa: ['M'], bota: ['43'] }, includeSoldOut: true, priceMax: 200 };
     const p = filtersToParams(f, 'price-asc');
     const back = filtersFromParams(new URLSearchParams(p.toString()));
     expect(back.filters).toEqual(f);
@@ -131,7 +133,7 @@ describe('equipment filters', () => {
     expect(paginate(items, 99, 12).page).toBe(3);
     expect(paginate([], 1).totalPages).toBe(1);
     expect(filtersToParams(EMPTY_FILTERS, 'relevance', 1).toString()).toBe('');
-    expect(filtersFromParams(filtersToParams(EMPTY_FILTERS, 'name', 2)).page).toBe(2);
+    expect(filtersFromParams(filtersToParams(EMPTY_FILTERS, 'newest', 2)).page).toBe(2);
     expect(filtersFromParams(new URLSearchParams('pagina=abc')).page).toBe(1);
   });
 });

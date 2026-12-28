@@ -30,6 +30,18 @@ export interface ShippingPolicy {
 /** Códigos postales de España fuera de la Península. */
 export const NON_PENINSULAR_ES_PREFIXES = ["07", "35", "38", "51", "52"];
 
+/** true si un importe (en euros) tiene el envío gratis. */
+export function isFreeShipping(amount: number, config: Pick<StoreConfig, "shipping"> = STORE_CONFIG): boolean {
+  return config.shipping?.freeFrom != null && amount >= config.shipping.freeFrom;
+}
+
+/** «Envío gratis» o «Envío 4,95 €» para la tarjeta y la ficha; null si no hay envío. */
+export function shippingText(amount: number, config: Pick<StoreConfig, "shipping"> = STORE_CONFIG): string | null {
+  if (!config.shipping) return null;
+  if (isFreeShipping(amount, config)) return "Envío gratis";
+  return `Envío ${config.shipping.flatRate.toLocaleString("es-ES", { minimumFractionDigits: 2 })} €`;
+}
+
 /** true si la dirección está dentro de la zona de envío configurada. */
 export function isPostalCodeServed(shipping: ShippingPolicy, country: string, postalCode: string): boolean {
   if (!shipping.countries.includes(country)) return false;

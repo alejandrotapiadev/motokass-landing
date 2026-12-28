@@ -1,0 +1,25 @@
+---
+interface Props {
+  rows: { label: string; value: string; href?: string }[];
+}
+const { rows } = Astro.props;
+---
+
+{rows.length > 0 && (
+  <dl class="sl">
+    {rows.map((r) => (
+      <div>
+        <dt>{r.label}</dt>
+        <dd>{r.href ? <a class="link" href={r.href} target="_blank" rel="noopener noreferrer">{r.value}</a> : r.value}</dd>
+      </div>
+    ))}
+  </dl>
+)}
+
+<style>
+.sl { margin: 1rem 0 0; }
+.sl > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 1rem; padding: .62rem 0; border-bottom: 1px solid var(--line); font-size: .92rem; line-height: 1.5; }
+.sl dt { color: var(--text-2); }
+.sl dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .sl > div { grid-template-columns: minmax(0, 1fr); gap: .1rem; } }
+</style>

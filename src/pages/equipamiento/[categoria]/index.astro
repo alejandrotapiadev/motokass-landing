@@ -1,87 +1,61 @@
 ---
-import MainLayout from "../../../layouts/MainLayout.astro";
-import Breadcrumbs from "../../../components/ui/Breadcrumbs.astro";
-import EquipmentListing from "../../../components/commerce/EquipmentListing";
-import Icon from "../../../components/ui/Icon.astro";
-import { getCategory, getActiveCategories } from "../../../lib/catalog/equipment-categories";
-import { getEquipmentByCategory } from "../../../lib/catalog/equipment";
-import { SITE, whatsappUrl } from "../../../lib/site";
+/** /equipamiento/cascos (categoría) y /equipamiento/enduro (uso, mezcla categorías). */
+import ListingPage from "../../../components/commerce/ListingPage.astro";
+import { SPARES_CATEGORY, categoryUrl, getCategory } from "../../../lib/catalog/equipment-categories";
+import { EQUIPMENT_USES, getUse, useUrl } from "../../../lib/catalog/equipment-uses";
+import { getEquipmentByCategory, getEquipmentByUse } from "../../../lib/catalog/equipment";
+import { LISTING_CACHE } from "../../../lib/http";
 
-const category = getCategory(Astro.params.categoria ?? "");
-if (!category) return Astro.rewrite("/404");
+const slug = Astro.params.categoria ?? "";
+if (slug === SPARES_CATEGORY) return Astro.redirect("/recambios", 301);
+const use = getUse(slug);
+const category = use ? undefined : getCategory(slug);
+if (!use && !category) return Astro.rewrite("/404");
+Astro.response.headers.set("Cache-Control", LISTING_CACHE);
 
-const { products, source } = await getEquipmentByCategory(category.slug);
-const categories = getActiveCategories().map(({ slug, name, icon }) => ({ slug, name, icon }));
-
-// Si viene ?tipo=integral, afinamos el H1 sin cambiar la URL canónica.
-const tipo = Astro.url.searchParams.get("tipo");
-const tipoLabel = tipo ? category.types.find((t) => t.value === tipo)?.label : null;
-const h1 = tipoLabel ? `${category.h1} ${tipoLabel.toLowerCase()}` : category.h1;
-
-const itemList = {
-  "@context": "https://schema.org",
-  "@type": "ItemList",
-  name: category.h1,
-  numberOfItems: products.length,
-  itemListElement: products.slice(0, 30).map((p, i) => ({
-    "@type": "ListItem",
-    position: i + 1,
-    url: new URL(p.url, SITE.url).toString(),
-    name: p.name,
-  })),
-};
+const result = use ? await getEquipmentByUse(use.slug) : await getEquipmentByCategory(category!.slug);
+// Con ?tipo=integral se afina el titular; la URL canónica no cambia.
+const typeLabel = category?.types.find((t) => t.value === Astro.url.searchParams.get("tipo"))?.label;
+const h1 = use ? use.h1 : typeLabel ? `${category!.h1} · ${typeLabel.toLowerCase()}` : category!.h1;
+const name = use?.name ?? category!.name;
 ---
 
-<MainLayout title={category.seo.title} description={category.seo.description} noindex={source === "mock"}>
-  <script slot="head" type="application/ld+json" set:html={JSON.stringify(itemList)} />
-
-  <section class="cat-head">
-    <div class="container">
-      <Breadcrumbs
-        items={[
-          { label: "Inicio", href: "/" },
-          { label: "Equipamiento", href: "/equipamiento" },
-          { label: category.name },
-        ]}
-      />
-      <div class="cat-head__row">
-        <div>
-          <h1 class="display">{h1}</h1>
-          <p class="cat-head__sub">{category.subtitle}</p>
-        </div>
-        <span class="cat-head__icon" aria-hidden="true"><Icon name={category.icon} size={96} strokeWidth={0.9} /></span>
-      </div>
-    </div>
+<ListingPage
+  title={(use ?? category)!.seo.title}
+  description={(use ?? category)!.seo.description}
+  h1={h1}
+  intro={use?.intro ?? category!.subtitle}
+  crumbs={[{ label: "Inicio", href: "/" }, { label: "Equipamiento", href: "/equipamiento" }, { label: name }]}
+  result={result}
+  baseUrl={use ? useUrl(use.slug) : categoryUrl(category!.slug)}
+  noun={use ? "productos" : category!.name.toLowerCase()}
+  categorySlug={category?.slug ?? null}
+  mixed={Boolean(use)}
+  allLabel={use ? `Todo ${use.short.toLowerCase()}` : undefined}
+>
+  <section class="more" aria-labelledby="more-title">
+    {use ? (
+      <>
+        <h2 id="more-title" class="sub-title">¿Ruedas por otro sitio?</h2>
+        <ul>{EQUIPMENT_USES.filter((u) => u.slug !== use.slug).map((u) => <li><a href={useUrl(u.slug)}>{u.name}</a></li>)}</ul>
+      </>
+    ) : (
+      <>
+        <h2 id="more-title" class="sub-title">Cómo elegir {category!.name.toLowerCase()}</h2>
+        <p>{category!.intro}</p>
+        <ul>
+          {category!.measure && <li><a href={`/guia-de-tallas#${category!.measure}`}>Cómo medirte y guía de tallas</a></li>}
+          {EQUIPMENT_USES.slice(0, 3).map((u) => <li><a href={useUrl(u.slug)}>{u.name}</a></li>)}
+        </ul>
+      </>
+    )}
   </section>
-
-  <section class="cat-body">
-    <div class="container">
-      {source === "mock" && <p class="dev-mock-banner">Datos DEMO de desarrollo — no son productos reales</p>}
-
-      <EquipmentListing
-        client:load
-        products={products}
-        categories={categories}
-        categorySlug={category.slug}
-        categoryName={category.name}
-        types={category.types}
-        sizeScale={category.sizeScale}
-        initialQuery={Astro.url.searchParams.toString()}
-        helpUrl={whatsappUrl(`Hola, quería consultar por ${category.name.toLowerCase()}: `)}
-      />
-    </div>
-  </section>
-</MainLayout>
+</ListingPage>
 
 <style>
-.cat-head { padding: 1.5rem 0 1rem; }
-.cat-head__row { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; margin: 1.5rem 0 .25rem; }
-.cat-head h1 { font-size: clamp(2.6rem, 6.5vw, 5rem); margin: 0 0 .5rem; }
-.cat-head__sub { color: var(--text-2); font-size: 1.05rem; margin: 0; max-width: 60ch; }
-.cat-head__icon { color: var(--line); }
-.cat-body { padding: 1rem 0 4rem; }
-
-@media (max-width: 760px) {
-  .cat-head__icon { display: none; }
-}
+.more { border-top: 1px solid var(--line); margin-top: 3.5rem; padding-top: 2rem; }
+.more p { color: var(--text-2); line-height: 1.65; max-width: 72ch; margin: .75rem 0 0; }
+.more ul { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.1rem 0 0; padding: 0; }
+.more li a { display: block; border: 1px solid var(--line); border-radius: 999px; padding: .55rem 1rem; font-size: .84rem; font-weight: 700; }
+.more li a:hover { border-color: var(--ink); }
 </style>

@@ -4,20 +4,20 @@ import Icon from "../components/ui/Icon.astro";
 import ProductGrid from "../components/commerce/ProductGrid";
 import { searchAll } from "../lib/catalog/search-index";
 import { matchCategories } from "../lib/catalog/search";
-import { getEquipment } from "../lib/catalog/equipment";
+import { getAllProducts } from "../lib/catalog/equipment";
+import { toListItem } from "../lib/catalog/equipment-mapper";
 import { EQUIPMENT_CATEGORIES, getActiveCategories, categoryUrl } from "../lib/catalog/equipment-categories";
 import { formatPriceRound } from "../lib/catalog/types";
 import { whatsappUrl } from "../lib/site";
 
 const q = (Astro.url.searchParams.get("q") ?? "").trim().slice(0, 80);
 const results = q ? await searchAll(q, 48) : null;
-const { products } = await getEquipment();
+const { products } = await getAllProducts();
 const byId = new Map(products.map((p) => [p.id, p]));
-const equipment = (results?.groups.equipment ?? []).map((d) => byId.get(d.id)).filter((p) => p !== undefined);
+const equipment = (results?.groups.equipment ?? []).map((d) => byId.get(d.id)).filter((p) => p !== undefined).map(toListItem);
 const motos = results?.groups.motorcycle ?? [];
 const blog = results?.groups.blog ?? [];
 const cats = q ? matchCategories(q, 6) : [];
-const icons = Object.fromEntries(EQUIPMENT_CATEGORIES.map((c) => [c.slug, c.icon]));
 const size = results?.parsed.sizes[0] ?? results?.parsed.numbers[0];
 const ask = whatsappUrl(`Hola MOTOKASS, busco este producto y no lo veo en la web: ${q}`);
 const total = results?.total ?? 0;
@@ -60,7 +60,7 @@ const total = results?.total ?? 0;
     {equipment.length > 0 && (
       <section class="sp-group" aria-labelledby="sp-eq">
         <h2 id="sp-eq" class="sub-title">Equipamiento</h2>
-        <ProductGrid products={equipment} icons={icons} priorityCount={4} client:load />
+        <ProductGrid products={equipment} priorityCount={4} />
       </section>
     )}
 

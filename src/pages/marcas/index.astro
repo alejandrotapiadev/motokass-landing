@@ -1,0 +1,48 @@
+---
+import MainLayout from "../../layouts/MainLayout.astro";
+import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
+import Icon from "../../components/ui/Icon.astro";
+import { getBrands, getEquipment } from "../../lib/catalog/equipment";
+import { SITE, whatsappUrl } from "../../lib/site";
+import { LISTING_CACHE } from "../../lib/http";
+
+Astro.response.headers.set("Cache-Control", LISTING_CACHE);
+const [brands, { source }] = await Promise.all([getBrands(), getEquipment()]);
+---
+
+<MainLayout
+  title="Marcas de equipamiento de moto | MOTOKASS Ávila"
+  description="Todas las marcas de cascos, botas, guantes y ropa de moto que tenemos en MOTOKASS, y las motos Rieju y Sherco de las que somos concesionario oficial."
+  noindex={source === "mock"}
+>
+  <div class="container br">
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Marcas" }]} />
+    <h1 class="page-title">Marcas</h1>
+    <h2 class="sub-title">Equipamiento</h2>
+    {source === "mock" && <p class="dev-mock-banner">Datos de demostración: no son marcas reales</p>}
+    {brands.length > 0 ? (
+      <ul class="br__list">
+        {brands.map((b) => <li><a href={`/marcas/${b.slug}`}><strong>{b.name}</strong><span>{b.count} {b.count === 1 ? "producto" : "productos"}</span></a></li>)}
+      </ul>
+    ) : (
+      <p class="is-muted">Estamos subiendo el catálogo. Mientras tanto, pregúntanos por la marca que buscas y te decimos si la tenemos o la podemos pedir.</p>
+    )}
+    <h2 class="sub-title">Motos</h2>
+    <ul class="br__list">
+      {SITE.brands.map((b) => <li><a href={`/catalogo?marca=${b}`}><strong>{b}</strong><span>Concesionario oficial</span></a></li>)}
+    </ul>
+    <p class="br__ask"><a class="btn btn--outline" href={whatsappUrl("Hola, ¿tenéis o podéis pedir esta marca?: ")} target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="brands"><Icon name="whatsapp" size={18} /> ¿Buscas otra marca? Pregúntanos</a></p>
+  </div>
+</MainLayout>
+
+<style>
+.br { padding-top: 1.1rem; padding-bottom: 4rem; }
+.br .page-title { margin-top: 1.25rem; }
+.br .sub-title { margin: 2.25rem 0 1rem; }
+.br__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .75rem; }
+.br__list a { display: grid; gap: .2rem; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 1.1rem 1.25rem; transition: border-color .2s var(--ease); }
+.br__list a:hover { border-color: var(--ink); }
+.br__list strong { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.05; text-transform: uppercase; }
+.br__list span { font-size: .84rem; color: var(--text-2); }
+.br__ask { margin: 2.25rem 0 0; }
+</style>

@@ -1,10 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
+import { render, screen } from '@testing-library/react';
 import MotoCard from '@/components/MotoCard.jsx';
 import FilteredMotoList from '@/components/FilteredMotoList.jsx';
 import ProductCard from '@/components/commerce/ProductCard';
 import { MOCK_EQUIPMENT } from '@/lib/catalog/equipment.mock';
-import { cart, CART_STORAGE_KEY } from '@/lib/commerce/cart';
 
 describe('MotoCard — precio', () => {
   it('muestra el PVP con separador de miles cuando existe', () => {
@@ -33,11 +32,6 @@ describe('FilteredMotoList — segmento', () => {
 });
 
 describe('ProductCard', () => {
-  beforeEach(() => {
-    localStorage.removeItem(CART_STORAGE_KEY);
-    cart.clear();
-  });
-
   const casco = MOCK_EQUIPMENT.find((p) => p.slug === 'demo-casco-integral')!;
   const jet = MOCK_EQUIPMENT.find((p) => p.slug === 'demo-casco-jet')!;
 
@@ -49,17 +43,16 @@ describe('ProductCard', () => {
     expect(screen.getByText('-19%')).toBeInTheDocument();
   });
 
-  it('añade al carrito la talla elegida en el selector rápido', () => {
-    render(<ProductCard product={casco} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Añadir talla M' }));
-    const line = cart.getState().lines[0];
-    expect(line.size).toBe('M');
-    expect(line.color).toBe('Negro');
-    expect(line.unitPrice).toBe(129.9);
+  it('lleva a la ficha con la talla filtrada ya puesta', () => {
+    const { rerender } = render(<ProductCard product={casco} sizes={['M']} />);
+    expect(screen.getByRole('link')).toHaveAttribute('href', `${casco.url}?talla=M`);
+    rerender(<ProductCard product={casco} />);
+    expect(screen.getByRole('link')).toHaveAttribute('href', casco.url);
   });
 
-  it('producto agotado: botón deshabilitado', () => {
+  it('producto agotado: lo dice y tacha las tallas', () => {
     render(<ProductCard product={jet} />);
-    expect(screen.getByRole('button', { name: 'Sin stock' })).toBeDisabled();
+    expect(screen.getByText('Agotado')).toBeInTheDocument();
+    expect(screen.getAllByText(/agotada$/)).toHaveLength(jet.sizes.length);
   });
 });

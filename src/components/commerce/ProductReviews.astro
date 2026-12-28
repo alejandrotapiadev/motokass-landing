@@ -1,77 +1,65 @@
 ---
-/**
- * Valoración y comentarios de un producto. Solo muestra datos existentes:
- * media y nº de valoraciones del producto, y las reseñas que devuelva
- * getProductReviews() (ver equipment-reviews.ts).
- */
-import { Stars } from "./ProductCard";
+/** Opiniones de compradores: nota media, «¿cómo talla?» y los comentarios tal cual. */
+import { Stars } from "./Stars";
 import type { EquipmentProduct, ProductReview } from "../../lib/catalog/types";
+import { fitPosition } from "../../lib/catalog/fit";
 
 interface Props {
   product: EquipmentProduct;
   reviews: ProductReview[];
 }
 const { product, reviews } = Astro.props;
-
 const hasRating = product.rating != null && product.reviewCount > 0;
-const dateFmt = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", year: "numeric" });
+const fit = fitPosition(product.fit);
+const FIT = { small: "Le queda pequeño", exact: "Talla exacta", large: "Le queda grande" } as const;
+const dateFmt = new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric", timeZone: "Europe/Madrid" });
 ---
 
 <section class="rv" id="opiniones" aria-labelledby="rv-title">
-  <h2 id="rv-title">Valoraciones y comentarios</h2>
-
-  {hasRating ? (
-    <div class="rv__summary">
-      <strong class="rv__avg">{product.rating!.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</strong>
+  <h2 id="rv-title" class="sub-title">Opiniones</h2>
+  {hasRating && (
+    <div class="rv__sum">
+      <b>{product.rating!.toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</b>
       <div>
         <Stars rating={product.rating!} />
-        <p>{product.reviewCount} {product.reviewCount === 1 ? "valoración" : "valoraciones"}</p>
+        <small>{product.reviewCount === 1 ? "1 opinión, de una compra verificada" : `${product.reviewCount} opiniones, todas de compras verificadas`}</small>
       </div>
     </div>
-  ) : (
-    <p class="rv__empty">
-      <span aria-hidden="true"><Stars rating={0} /></span>
-      <span>Este producto todavía no tiene valoraciones.</span>
-    </p>
   )}
-
-  {reviews.length > 0 && (
-    <ul class="rv__list">
-      {reviews.map((r) => (
-        <li class="rv__item">
-          <div class="rv__head">
-            <Stars rating={r.rating} />
-            <strong>{r.author}</strong>
-            <time datetime={r.date}>{dateFmt.format(new Date(r.date))}</time>
-          </div>
-          {r.title && <p class="rv__title">{r.title}</p>}
-          <p class="rv__body">{r.body}</p>
-        </li>
-      ))}
-    </ul>
+  {fit !== null && (
+    <div class="rv__fit">
+      <b>¿Cómo talla?</b>
+      <span class="rv__bar" role="img" aria-label={`Según ${product.fit!.votes} compradores: ${product.fit!.exact} dicen que la talla es exacta, ${product.fit!.small} que talla pequeño y ${product.fit!.large} que talla grande`}><i style={`left:${fit}%`}></i></span>
+      <small aria-hidden="true"><span>Pequeño</span><span>Exacto</span><span>Grande</span></small>
+    </div>
   )}
-  {hasRating && reviews.length === 0 && <p class="rv__none">Todavía no hay comentarios escritos.</p>}
+  {reviews.map((r) => (
+    <article class="rv__item">
+      <p class="rv__head"><Stars rating={r.rating} /> <b>{r.title || r.author}</b></p>
+      <small>
+        {[r.verified && "Compra verificada", r.title && r.author, r.size && `Talla ${r.size}`, r.fit && FIT[r.fit], dateFmt.format(new Date(r.date))].filter(Boolean).join(" · ")}
+      </small>
+      <p>{r.body}</p>
+      {r.reply && <p class="rv__reply"><b>MOTOKASS responde:</b> {r.reply}</p>}
+    </article>
+  ))}
+  <p class="rv__how">Solo opina quien ha comprado en esta web: se lo pedimos por email tras la entrega. Publicamos las buenas y las malas.</p>
 </section>
 
 <style>
-.rv { max-width: 860px; margin: 2.5rem 0 2rem; scroll-margin-top: calc(var(--header-h) + 1rem); }
-.rv h2 { font-size: 1.5rem; text-transform: uppercase; margin: 0 0 1.25rem; }
-.rv__summary { display: flex; align-items: center; gap: 1rem; padding: 1.25rem 1.5rem; background: var(--paper-2); border-radius: var(--radius); }
-.rv__avg { font-family: var(--font-display); font-size: 3.25rem; font-weight: 800; line-height: 1; }
-.rv__summary :global(.pc-stars) { font-size: 1.25rem; }
-.rv__summary p { margin: .3rem 0 0; font-size: .88rem; color: var(--text-2); }
-.rv__empty { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: 0; padding: 1.25rem 1.5rem; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--text-2); }
-.rv__empty :global(.pc-stars) { font-size: 1.1rem; }
-.rv__none { color: var(--text-2); margin: 1.25rem 0 0; }
-.rv__list { list-style: none; margin: .5rem 0 0; padding: 0; }
-.rv__item { padding: 1.25rem 0; border-bottom: 1px solid var(--line); }
-.rv__head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; font-size: .9rem; }
-.rv__head time { color: var(--text-2); font-size: .82rem; }
-.rv__title { font-weight: 700; margin: .6rem 0 0; }
-.rv__body { color: var(--text-2); line-height: 1.7; margin: .35rem 0 0; }
-
-@media (max-width: 640px) {
-  .rv__summary, .rv__empty { padding: 1rem; }
-  .rv__avg { font-size: 2.6rem; }
-}
+.rv { scroll-margin-top: calc(var(--header-h) + 1rem); }
+.rv__sum { display: flex; align-items: center; gap: 1rem; background: var(--paper-2); border-radius: var(--radius-lg); padding: 1rem 1.25rem; margin: 1rem 0; }
+.rv__sum > b { font-family: var(--font-display); font-size: 3rem; line-height: 1; }
+.rv__sum small { display: block; color: var(--text-2); margin-top: .25rem; }
+.rv__fit { margin: 1.25rem 0; font-size: .9rem; }
+.rv__bar { display: block; position: relative; height: 6px; border-radius: 3px; background: var(--line); margin: .9rem 8px .5rem; }
+.rv__bar i { position: absolute; top: -5px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--ink); }
+.rv__fit small { display: flex; justify-content: space-between; color: var(--text-2); }
+.rv__item { border-top: 1px solid var(--line); padding: 1rem 0; }
+.rv__item .rv__head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0; color: var(--text); }
+.rv__item small { display: block; color: var(--text-2); margin-top: .2rem; }
+.rv__item p { margin: .5rem 0 0; font-size: .92rem; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
+.rv__item .rv__reply { background: var(--paper-2); border-radius: var(--radius); padding: .7rem .9rem; }
+.rv__reply b { color: var(--text); }
+.rv__how { font-size: .8rem; color: var(--text-2); line-height: 1.5; margin: .5rem 0 0; }
 </style>

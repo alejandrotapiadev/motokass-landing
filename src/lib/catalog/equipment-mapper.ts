@@ -6,6 +6,7 @@ import { productUrl } from "./equipment-categories";
 import { isUseSlug } from "./equipment-uses";
 
 export interface EquipmentVariantRow {
+  id?: string;
   sku: string;
   ean: string | null;
   color: string | null;
@@ -89,6 +90,7 @@ const VALID_BADGES: EquipmentBadge[] = ["new", "sale", "bestseller"];
 
 export function rowToEquipment(row: EquipmentRow): EquipmentProduct {
   const variants: ProductVariant[] = (row.equipment_variants ?? []).map((v) => ({
+    ...(v.id ? { id: v.id } : {}),
     sku: v.sku,
     ean: v.ean,
     color: v.color,
@@ -163,6 +165,29 @@ export function rowToEquipment(row: EquipmentRow): EquipmentProduct {
     fit: fitOf(row),
     createdAt: row.created_at ?? null,
   };
+}
+
+const NO_SAFETY: EquipmentProduct["safety"] = {
+  manufacturerName: null, manufacturerAddress: null, manufacturerContact: null, euResponsible: null, warnings: null, manualUrl: null, conformityUrl: null,
+};
+
+/** Versión ligera para tarjetas y listados: sin los textos que solo enseña la ficha. */
+export function toListItem(p: EquipmentProduct): EquipmentProduct {
+  return {
+    ...p,
+    description: "", features: [], materials: [], technology: [], faq: [], tags: [], complementIds: [], compatibleModels: [],
+    images: p.images.slice(0, 1), safety: NO_SAFETY, fit: null, ean: null,
+    variants: p.variants.map(({ sku, color, size, stock, price }) => ({ sku, color, size, stock, price })),
+  };
+}
+
+/** Precio más bajo que se puede comprar y si hay tallas o colores más caros. */
+export function priceFrom(p: EquipmentProduct): { price: number | null; varies: boolean } {
+  if (p.price == null || !p.variants.some((v) => v.price != null)) return { price: p.price, varies: false };
+  const usable = p.variants.filter((v) => v.stock > 0);
+  const prices = (usable.length ? usable : p.variants).map((v) => v.price ?? p.price!);
+  const min = Math.min(...prices);
+  return { price: min, varies: min !== Math.max(...prices) };
 }
 
 /** Stock disponible para una combinación color/talla concreta. */

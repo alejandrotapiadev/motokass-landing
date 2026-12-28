@@ -1,221 +1,174 @@
 ---
 import MainLayout from "../../../layouts/MainLayout.astro";
 import Breadcrumbs from "../../../components/ui/Breadcrumbs.astro";
+import Icon from "../../../components/ui/Icon.astro";
 import ProductDetail from "../../../components/commerce/ProductDetail";
 import BackToListing from "../../../components/commerce/BackToListing";
 import ProductGrid from "../../../components/commerce/ProductGrid";
-import StoreTrust from "../../../components/commerce/StoreTrust.astro";
 import ProductReviews from "../../../components/commerce/ProductReviews.astro";
-import { getCategory, categoryUrl, EQUIPMENT_CATEGORIES } from "../../../lib/catalog/equipment-categories";
-import { getEquipmentBySlug, getRelatedEquipment, getComplementaryEquipment } from "../../../lib/catalog/equipment";
+import SpecList from "../../../components/commerce/SpecList.astro";
+import { SPARES_CATEGORY, getCategory, categoryUrl } from "../../../lib/catalog/equipment-categories";
+import { getEquipmentBySlug, getComplements } from "../../../lib/catalog/equipment";
+import { toListItem } from "../../../lib/catalog/equipment-mapper";
 import { getProductReviews } from "../../../lib/catalog/equipment-reviews";
-import { AVAILABILITY_SCHEMA } from "../../../lib/catalog/types";
-import { getHelpTopics } from "../../../lib/commerce/help-topics";
-import { STORE_CONFIG } from "../../../lib/commerce/store-config";
-import { whatsappUrl, SITE } from "../../../lib/site";
+import { getSizeGuides } from "../../../lib/catalog/size-guides-repo";
+import { findGuide } from "../../../lib/catalog/size-guides";
+import { getMotorcycleBySlug } from "../../../lib/catalog/motorcycles";
+import { productSchema } from "../../../lib/catalog/product-schema";
+import { EQUIPMENT_USES, productUses, useUrl } from "../../../lib/catalog/equipment-uses";
+import { PRODUCT_CACHE } from "../../../lib/http";
+import { absoluteUrl, whatsappUrl } from "../../../lib/site";
 
 const category = getCategory(Astro.params.categoria ?? "");
 if (!category) return Astro.rewrite("/404");
 const { product } = await getEquipmentBySlug(category.slug, Astro.params.producto ?? "");
 if (!product) return Astro.rewrite("/404");
+Astro.response.headers.set("Cache-Control", PRODUCT_CACHE);
 
-const [related, complementary, reviews] = await Promise.all([
-  getRelatedEquipment(product, 4),
-  getComplementaryEquipment(product, 4),
-  getProductReviews(product),
-]);
-const icons = Object.fromEntries(EQUIPMENT_CATEGORIES.map((c) => [c.slug, c.icon]));
-const pageUrl = new URL(product.url, SITE.url).toString();
-const helpTopics = getHelpTopics();
-const shippingTopic = helpTopics.find((t) => t.slug === "envios");
-const returnsTopic = helpTopics.find((t) => t.slug === "devoluciones");
+const spare = category.slug === SPARES_CATEGORY;
+const [complements, reviews, guides] = await Promise.all([getComplements(product, 4), getProductReviews(product), getSizeGuides()]);
+const guide = findGuide(guides, product);
+const hasReviews = reviews.length > 0 || (product.rating != null && product.reviewCount > 0);
 
-// Product schema (solo con datos existentes; sin inventar valoraciones)
-const productSchema = {
-  "@context": "https://schema.org",
-  "@type": "Product",
-  name: product.name,
-  description: product.description || undefined,
-  image: product.images.length ? product.images : undefined,
-  sku: product.sku ?? undefined,
-  gtin13: product.ean ?? undefined,
-  brand: { "@type": "Brand", name: product.brand },
-  category: category.name,
-  color: product.colors.map((c) => c.name).join(", ") || undefined,
-  ...(product.rating != null && product.reviewCount > 0
-    ? { aggregateRating: { "@type": "AggregateRating", ratingValue: product.rating, reviewCount: product.reviewCount } }
-    : {}),
-  offers: {
-    "@type": "Offer",
-    url: pageUrl,
-    priceCurrency: "EUR",
-    price: product.price,
-    availability: AVAILABILITY_SCHEMA[product.availability],
-    itemCondition: "https://schema.org/NewCondition",
-    seller: { "@type": "Organization", name: SITE.name },
-  },
+/** «Peso: 1.350 g» va a la tabla; lo que no lleva dos puntos, a la lista. */
+const split = (f: string) => {
+  const i = f.indexOf(":");
+  return i > 0 && i < 40 && f.slice(i + 1).trim() ? { label: f.slice(0, i).trim(), value: f.slice(i + 1).trim() } : null;
 };
+const SEASON = { verano: "Verano", invierno: "Invierno", entretiempo: "Entretiempo", "todo-el-ano": "Todo el año" } as const;
+const GENDER = { hombre: "Hombre", mujer: "Mujer", unisex: "Unisex", infantil: "Infantil" } as const;
+const has = (label: string) => product.features.some((f) => split(f)?.label.toLowerCase() === label.toLowerCase());
+const uses = productUses(product).map((u) => EQUIPMENT_USES.find((x) => x.slug === u)!);
+const models = product.compatibleModels.map(getMotorcycleBySlug).filter((m) => m !== undefined);
+const specs = [
+  ...(!has("Uso") && uses.length ? [{ label: "Uso", value: uses.map((u) => u.name).join(", ") }] : []),
+  ...product.features.map(split).filter((x) => x !== null),
+  ...(product.materials.length ? [{ label: "Materiales", value: product.materials.join(", ") }] : []),
+  ...(product.technology.length ? [{ label: "Tecnología", value: product.technology.join(", ") }] : []),
+  ...(product.season ? [{ label: "Temporada", value: SEASON[product.season] }] : []),
+  ...(product.gender ? [{ label: "Para", value: GENDER[product.gender] }] : []),
+  ...(product.colors.length ? [{ label: product.colors.length > 1 ? "Colores" : "Color", value: product.colors.map((c) => c.name).join(", ") }] : []),
+  ...(product.model ? [{ label: "Modelo", value: product.model }] : []),
+  ...(product.sku ? [{ label: "Referencia", value: product.sku }] : []),
+];
+const bullets = product.features.filter((f) => !split(f));
 
-const sections = [
-  { id: "descripcion", title: "Descripción", body: product.description ? [product.description] : [] },
-  { id: "caracteristicas", title: "Características", list: product.features },
-  { id: "materiales", title: "Materiales", list: product.materials },
-  { id: "tecnologia", title: "Tecnología", list: product.technology },
-].filter((s) => (s.body?.length ?? 0) + (s.list?.length ?? 0) > 0);
+const s = product.safety;
+const safety = [
+  ...(product.homologation ? [{ label: "Homologación", value: product.homologation }] : []),
+  ...(s.manufacturerName ? [{ label: "Fabricante", value: [s.manufacturerName, s.manufacturerAddress, s.manufacturerContact].filter(Boolean).join(" · ") }] : []),
+  ...(s.euResponsible ? [{ label: "Responsable en la UE", value: s.euResponsible }] : []),
+  ...(s.warnings ? [{ label: "Advertencias", value: s.warnings }] : []),
+  ...(s.manualUrl ? [{ label: "Manual", value: "Descargar en español (PDF)", href: s.manualUrl }] : []),
+  ...(s.conformityUrl ? [{ label: "Declaración de conformidad", value: "Ver documento", href: s.conformityUrl }] : []),
+];
 
-const sizeHelpUrl = whatsappUrl(`Hola, tengo una duda sobre la talla de ${product.brand} ${product.name}: `);
+const helpUrl = whatsappUrl(`Hola, tengo una duda sobre ${product.brand} ${product.name} (${absoluteUrl(product.url)})`);
+const helpMessage = `Hola MOTOKASS, tengo una duda sobre ${product.brand} ${product.name} (${absoluteUrl(product.url)}): `;
+const parent = spare ? { label: "Recambios", href: "/recambios" } : { label: category.name, href: categoryUrl(category.slug) };
 ---
 
 <MainLayout
-  title={`${product.name} · ${product.brand} | ${category.name} | MOTOKASS`}
+  title={`${product.brand} ${product.name} | MOTOKASS`}
   description={(product.description || `${product.name} de ${product.brand}. ${category.subtitle}`).slice(0, 155)}
-  ogImage={product.images[0] ?? undefined}
+  ogImage={product.images[0] ? absoluteUrl(product.images[0]) : undefined}
   noindex={product.isMock === true}
 >
-  <script slot="head" type="application/ld+json" set:html={JSON.stringify(productSchema)} />
+  <Fragment slot="head">
+    <meta name="mk-help" content={helpMessage} />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(productSchema(product, category.name, reviews)).replace(/</g, "\\u003c")} />
+  </Fragment>
 
   <div class="container pdp">
-    {product.isMock && <p class="dev-mock-banner">Producto DEMO de desarrollo — no es un producto real</p>}
     <div class="pdp__top">
-      <BackToListing client:load fallbackHref={categoryUrl(category.slug)} fallbackLabel={`Volver a ${category.name.toLowerCase()}`} />
-      <Breadcrumbs
-        items={[
-          { label: "Inicio", href: "/" },
-          { label: "Equipamiento", href: "/equipamiento" },
-          { label: category.name, href: categoryUrl(category.slug) },
-          { label: product.name },
-        ]}
-      />
+      <BackToListing client:load fallbackHref={parent.href} fallbackLabel={parent.label} />
+      <Breadcrumbs items={[{ label: "Inicio", href: "/" }, ...(spare ? [] : [{ label: "Equipamiento", href: "/equipamiento" }]), parent, { label: product.name }]} />
     </div>
+    {product.isMock && <p class="dev-mock-banner">Producto de demostración: no es real</p>}
 
-    <div class="pdp__main">
-      <ProductDetail
-        client:load
-        product={product}
-        categoryIcon={category.icon}
-        sizeHelpUrl={sizeHelpUrl}
-        sizeGuideUrl={STORE_CONFIG.sizeGuideAvailable ? "/ayuda/tallas" : null}
-      />
+    <ProductDetail client:load product={product} guide={guide} helpUrl={helpUrl} initialSize={Astro.url.searchParams.get("talla")} now={Date.now()} />
+
+    <div class="info">
+      <div>
+        {product.description && (
+          <section>
+            <h2 class="sub-title">{spare ? "Qué incluye" : `Para qué ${category.thisOne.startsWith("est") && category.thisOne.split(" ")[0].endsWith("s") ? "son" : "es"} ${category.thisOne}`}</h2>
+            {product.description.split(/\n+/).map((t) => <p>{t}</p>)}
+          </section>
+        )}
+        {(specs.length > 0 || bullets.length > 0) && (
+          <section>
+            <h2 class="sub-title">Características</h2>
+            {bullets.length > 0 && <ul class="ticks">{bullets.map((b) => <li>{b}</li>)}</ul>}
+            <SpecList rows={specs} />
+          </section>
+        )}
+        {models.length > 0 && (
+          <section>
+            <h2 class="sub-title">Le vale a</h2>
+            <ul class="ticks">{models.map((m) => <li><a class="link" href={m.url}>{m.name}</a></li>)}</ul>
+          </section>
+        )}
+        {hasReviews && safety.length > 0 && <section><h2 class="sub-title">Homologación y seguridad</h2><SpecList rows={safety} /></section>}
+        {product.faq.length > 0 && (
+          <section>
+            <h2 class="sub-title">Preguntas</h2>
+            {product.faq.map((f) => <details class="faq"><summary>{f.q}</summary><p>{f.a}</p></details>)}
+          </section>
+        )}
+      </div>
+      <aside>
+        {hasReviews && <ProductReviews product={product} reviews={reviews} />}
+        {!hasReviews && safety.length > 0 && <section><h2 class="sub-title">Homologación y seguridad</h2><SpecList rows={safety} /></section>}
+        <section class="warranty card card--soft">
+          <Icon name="shield" size={26} strokeWidth={1.5} />
+          <div><b>3 años de garantía</b><span>Si sale con un defecto, lo reparamos o lo cambiamos sin coste. <a class="link" href="/condiciones-venta#garantia">Cómo funciona</a></span></div>
+        </section>
+        {uses.length > 0 && !spare && (
+          <p class="info__uses">Más de {uses.map((u, i) => <>{i > 0 && " y de "}<a class="link" href={useUrl(u.slug)}>{u.name.toLowerCase()}</a></>)}</p>
+        )}
+      </aside>
     </div>
-
-    <div class="pdp__trust">
-      <StoreTrust variant="bar" />
-    </div>
-
-    <div class="pdp__info">
-      {sections.map((s, i) => (
-        <details class="acc" open={i === 0}>
-          <summary><h2>{s.title}</h2></summary>
-          <div class="acc__body">
-            {s.body?.map((p) => <p>{p}</p>)}
-            {s.list && s.list.length > 0 && <ul>{s.list.map((li) => <li>{li}</li>)}</ul>}
-          </div>
-        </details>
-      ))}
-
-      <details class="acc">
-        <summary><h2>Guía de tallas</h2></summary>
-        <div class="acc__body">
-          {STORE_CONFIG.sizeGuideAvailable ? (
-            <p><a href="/ayuda/tallas">Consulta la guía de tallas</a>.</p>
-          ) : (
-            <p>Cada marca talla de forma distinta. Si tienes dudas, <a href={sizeHelpUrl} target="_blank" rel="noopener noreferrer">escríbenos por WhatsApp</a> o ven a probártelo a nuestra tienda de Ávila.</p>
-          )}
-        </div>
-      </details>
-
-      <details class="acc">
-        <summary><h2>Envíos y devoluciones</h2></summary>
-        <div class="acc__body">
-          {shippingTopic ? shippingTopic.paragraphs.map((p) => <p>{p}</p>) : null}
-          {returnsTopic ? returnsTopic.paragraphs.map((p) => <p>{p}</p>) : null}
-          {!shippingTopic && !returnsTopic && (
-            <p>Consúltanos las opciones de entrega y cambio para este producto por WhatsApp, teléfono ({SITE.phoneDisplay}) o en nuestra tienda de Ávila.</p>
-          )}
-        </div>
-      </details>
-
-      {product.faq.length > 0 && (
-        <details class="acc">
-          <summary><h2>Preguntas frecuentes</h2></summary>
-          <div class="acc__body">
-            <dl>
-              {product.faq.map((f) => (
-                <>
-                  <dt>{f.q}</dt>
-                  <dd>{f.a}</dd>
-                </>
-              ))}
-            </dl>
-          </div>
-        </details>
-      )}
-    </div>
-
-    <ProductReviews product={product} reviews={reviews} />
   </div>
 
-  {related.length > 0 && (
-    <section class="section section--alt" aria-labelledby="related-title">
+  {complements.length > 0 && (
+    <section class="section section--alt" aria-labelledby="complete-title">
       <div class="container">
-        <div class="section-head"><h2 id="related-title">Productos relacionados</h2></div>
-        <ProductGrid products={related} icons={icons} client:visible />
-      </div>
-    </section>
-  )}
-
-  {complementary.length > 0 && (
-    <section class="section" aria-labelledby="complete-title">
-      <div class="container">
-        <div class="section-head"><h2 id="complete-title">Completa tu equipamiento</h2></div>
-        <ProductGrid products={complementary} icons={icons} client:visible />
+        <div class="section-head"><h2 id="complete-title">Completa el equipo</h2></div>
+        <ProductGrid products={complements.map(toListItem)} />
       </div>
     </section>
   )}
 </MainLayout>
 
 <style>
-.pdp { padding-top: 1.25rem; padding-bottom: 2rem; }
-.pdp__top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.25rem; }
-.pdp__top :global(.pd-back) {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  min-height: 40px;
-  padding: 0 .9rem 0 .7rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  font-size: .8rem;
-  font-weight: 700;
-  white-space: nowrap;
-  transition: border-color .2s var(--ease);
+.pdp { padding-top: 1.1rem; }
+.pdp__top { display: flex; align-items: center; gap: .4rem 1rem; margin-bottom: 1.25rem; }
+.pdp__top :global(.pd-back) { flex: none; display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; font-weight: 700; padding: .4rem 1rem .4rem 0; border-right: 1px solid var(--line); }
+.pdp__top :global(.pd-back:hover) { text-decoration: underline; text-underline-offset: 3px; }
+.pdp .dev-mock-banner { margin: 0 0 1.25rem; }
+.info { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: 3.25rem; padding: 3.5rem 0 4rem; }
+.info > * > section { padding-bottom: 1.75rem; }
+.info > * > section + section:not(.warranty) { border-top: 1px solid var(--line); padding-top: 1.75rem; }
+.info p { color: var(--text-2); line-height: 1.7; margin: .8rem 0 0; }
+.ticks { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; font-size: .95rem; }
+.ticks li { padding-left: 1.5rem; position: relative; }
+.ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--ok); font-weight: 700; }
+.faq { border-bottom: 1px solid var(--line); padding: .85rem 0; }
+.faq summary { font-weight: 600; cursor: pointer; }
+.faq p { margin: .6rem 0 0; }
+.info .warranty { display: grid; grid-template-columns: 28px 1fr; gap: .9rem; padding: 1.1rem 1.25rem; margin-top: 1.5rem; }
+aside > .warranty:first-child { margin-top: 0; }
+.warranty :global(svg) { color: var(--brand); }
+.warranty b { display: block; }
+.warranty span { font-size: .88rem; color: var(--text-2); line-height: 1.5; }
+.info .info__uses { font-size: .9rem; margin-top: 1.25rem; }
+@media (max-width: 900px) {
+  .pdp { padding-top: .7rem; }
+  .pdp__top { margin-bottom: .7rem; }
+  .pdp__top :global(.breadcrumbs) { min-width: 0; }
+  .pdp__top :global(.breadcrumbs ol) { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+  .pdp__top :global(.breadcrumbs li:last-child) { overflow: hidden; text-overflow: ellipsis; }
+  .info { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; padding: 2rem 0; }
 }
-.pdp__top :global(.pd-back:hover) { border-color: var(--ink); }
-.pdp__top :global(.pd-back svg) { transition: transform .2s var(--ease); }
-.pdp__top :global(.pd-back:hover svg) { transform: translateX(-3px); }
-.pdp__main { margin-top: 1.25rem; }
-.pdp__trust { margin: 2.5rem 0 0; border-top: 1px solid var(--line); }
-.pdp__info { max-width: 860px; margin: 2rem 0 2rem; }
-.acc { border-bottom: 1px solid var(--line); }
-.acc summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1.1rem 0;
-  cursor: pointer;
-  list-style: none;
-}
-.acc summary::-webkit-details-marker { display: none; }
-.acc summary::after { content: "+"; font-size: 1.5rem; font-weight: 300; }
-.acc[open] summary::after { content: "–"; }
-.acc summary::after { transition: transform .2s var(--ease); }
-.acc summary:hover::after { transform: scale(1.2); }
-.acc[open] .acc__body { animation: fadeIn .25s var(--ease); }
-.acc h2 { font-size: 1.5rem; text-transform: uppercase; margin: 0; }
-.acc__body { padding: 0 0 1.5rem; color: var(--text-2); line-height: 1.7; }
-.acc__body p { margin: 0 0 .75rem; }
-.acc__body ul { margin: 0; padding-left: 1.2rem; }
-.acc__body a { color: var(--text); text-decoration: underline; }
-.acc__body dt { font-weight: 700; color: var(--text); margin-top: .75rem; }
-.acc__body dd { margin: .25rem 0 0; }
 </style>

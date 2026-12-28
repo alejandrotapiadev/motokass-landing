@@ -1,55 +1,33 @@
 ---
-import MainLayout from "../../layouts/MainLayout.astro";
-import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
-import StoreTrust from "../../components/commerce/StoreTrust.astro";
-import EquipmentListing from "../../components/commerce/EquipmentListing";
+import ListingPage from "../../components/commerce/ListingPage.astro";
 import { getEquipment } from "../../lib/catalog/equipment";
-import { ALL_SIZES, getActiveCategories, getAllTypes } from "../../lib/catalog/equipment-categories";
-import { whatsappUrl } from "../../lib/site";
+import { SHOP_URL } from "../../lib/catalog/equipment-categories";
+import { EQUIPMENT_USES, useUrl } from "../../lib/catalog/equipment-uses";
+import { LISTING_CACHE } from "../../lib/http";
 
-const { products, source } = await getEquipment();
-const categories = getActiveCategories().map(({ slug, name, icon }) => ({ slug, name, icon }));
+Astro.response.headers.set("Cache-Control", LISTING_CACHE);
+const result = await getEquipment();
 ---
 
-<MainLayout
-  title="Equipamiento para motoristas en Ávila | Cascos, guantes, chaquetas y botas | MOTOKASS"
-  description="Tienda de equipamiento para motoristas en Ávila: cascos, guantes, chaquetas, camisetas y botas. Asesoramiento en tienda física, taller propio y atención por WhatsApp."
-  noindex={source === "mock"}
+<ListingPage
+  title="Equipamiento de moto | Cascos, guantes, botas y ropa | MOTOKASS Ávila"
+  description="Cascos, gafas, guantes, botas, chaquetas, pantalones y protecciones de moto. Envío a Península o recogida gratis en nuestra tienda de Ávila."
+  h1="Equipamiento de moto"
+  intro="Cascos, guantes, botas y ropa de enduro, trial y carretera."
+  crumbs={[{ label: "Inicio", href: "/" }, { label: "Equipamiento" }]}
+  result={result}
+  baseUrl={SHOP_URL}
+  noun="productos"
 >
-  <section class="eq-hero">
-    <div class="container">
-      <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Equipamiento" }]} class="eq-hero__crumbs" />
-      <h1 class="display">Equipamiento<br />para motoristas</h1>
-      <p>Cascos, guantes, chaquetas, camisetas y botas para salir en moto con seguridad y estilo. Te asesoramos en nuestra tienda de Ávila.</p>
-    </div>
-  </section>
-
-  <StoreTrust />
-
-  <section class="eq-body">
-    <div class="container">
-      {source === "mock" && <p class="dev-mock-banner">Datos DEMO de desarrollo — no son productos reales</p>}
-
-      <EquipmentListing
-        client:load
-        products={products}
-        categories={categories}
-        categorySlug={null}
-        categoryName="Productos"
-        types={getAllTypes()}
-        sizeScale={ALL_SIZES}
-        initialQuery={Astro.url.searchParams.toString()}
-        helpUrl={whatsappUrl("Hola, quería consultar por equipamiento: ")}
-      />
-    </div>
-  </section>
-</MainLayout>
+  <nav slot="top" class="uses" aria-label="Equipamiento por uso">
+    <span>Por uso:</span>
+    {EQUIPMENT_USES.map((u) => <a href={useUrl(u.slug)}>{u.short}</a>)}
+  </nav>
+</ListingPage>
 
 <style>
-.eq-hero { background: var(--ink); color: #fff; padding: 2rem 0 3rem; }
-.eq-hero :global(.eq-hero__crumbs ol) { color: var(--text-inv-2); }
-.eq-hero :global(.eq-hero__crumbs [aria-current]) { color: #fff; }
-.eq-hero h1 { font-size: clamp(3rem, 8vw, 6rem); margin: 1.5rem 0 1rem; }
-.eq-hero p { color: var(--text-inv-2); max-width: 56ch; font-size: 1.05rem; line-height: 1.6; margin: 0; }
-.eq-body { padding: 2rem 0 4rem; }
+.uses { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; font-size: .9rem; margin: -.4rem 0 1.4rem; }
+.uses span { color: var(--text-2); }
+.uses a { font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.uses a:hover { color: var(--accent); }
 </style>

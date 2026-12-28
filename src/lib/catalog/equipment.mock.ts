@@ -6,6 +6,7 @@
  * precios ni stock reales. Nunca se sirven en producción (ver equipment.ts).
  */
 import type { EquipmentProduct, ProductReview } from "./types";
+import type { SizeGuide } from "./size-guides";
 import { rowToEquipment, type EquipmentRow } from "./equipment-mapper";
 
 const base = {
@@ -35,6 +36,17 @@ function variants(prefix: string, colors: string[], sizes: string[], stockFn: (i
     sizes.map((size) => ({ sku: `${prefix}-${color}-${size}`.toUpperCase().replace(/\s+/g, ""), ean: null, color, size, stock: stockFn(i++), price: null })),
   );
 }
+
+/** Recortes de las fotos de categoría de la propia web, solo para maquetar. */
+const img = (...names: string[]) => names.map((n) => `/demo/${n}.webp`);
+
+/** Datos de seguridad de ejemplo: enseñan dónde sale cada cosa en la ficha. */
+const safety = {
+  manufacturer_name: "Fabricante de ejemplo",
+  manufacturer_address: "Calle de ejemplo, 1 · 00000 Ciudad (País)",
+  manufacturer_contact: "contacto@ejemplo.com",
+  eu_responsible: "Responsable de ejemplo, S.L. · Calle de ejemplo, 2 · 00000 Ciudad (España)",
+};
 
 const ROWS: EquipmentRow[] = [
   {
@@ -78,17 +90,30 @@ const ROWS: EquipmentRow[] = [
     ...base,
     id: "mock-3",
     slug: "demo-casco-off-road",
+    sku: "DEMO-CO-01",
     brand: "Otra Marca Demo",
-    name: "[DEMO] Casco off-road",
+    name: "[DEMO] Casco off-road con gafas",
     category: "cascos",
     type: "off-road",
-    description: "Producto de ejemplo para desarrollo.",
-    price: 99.95,
-    colors: [{ name: "Negro", hex: "#16171a" }, { name: "Rojo", hex: "#c8261e" }],
-    rating: 4,
-    review_count: 3,
-    tags: ["negro", "rojo", "enduro"],
-    equipment_variants: variants("DEMO-CO", ["Negro", "Rojo"], ["S", "M", "L"], () => 6),
+    description:
+      "Texto de ejemplo. Casco de enduro y motocross con visera y gafas incluidas. Pensado para terreno roto y baja velocidad: mucha ventilación en la mentonera y campo de visión amplio.",
+    price: 249.9,
+    images: img("casco-t", "casco-uso", "casco-visor", "casco-visera", "casco-menton"),
+    colors: [{ name: "Negro", hex: "#16171a" }],
+    rating: 4.8,
+    review_count: 6,
+    fit_small: 1,
+    fit_exact: 5,
+    fit_large: 0,
+    features: ["Uso: Enduro, motocross y trail por pista", "Peso: 1.350 g (± 50 g)", "Calota: 2 tamaños", "Cierre: Doble D", "Incluye: Gafas y funda", "Interior: Desmontable y lavable"],
+    badges: ["new"],
+    tags: ["negro", "enduro"],
+    manual_rank: 1,
+    homologation: "ECE 22.06",
+    ...safety,
+    safety_warnings: "Sustituir tras un golpe fuerte aunque no se vea daño.",
+    complement_ids: ["mock-21", "mock-17", "mock-18", "mock-11"],
+    equipment_variants: variants("DEMO-CO", ["Negro"], ["XS", "S", "M", "L", "XL", "XXL"], (i) => [0, 3, 2, 4, 1, 1][i]),
   },
   {
     ...base,
@@ -118,6 +143,8 @@ const ROWS: EquipmentRow[] = [
     colors: [{ name: "Negro", hex: "#16171a" }],
     rating: 5,
     review_count: 7,
+    homologation: "EN 13594 (nivel 1)",
+    ...safety,
     tags: ["negro"],
     equipment_variants: variants("DEMO-GV", ["Negro"], ["S", "M", "L", "XL"], () => 8),
   },
@@ -134,6 +161,8 @@ const ROWS: EquipmentRow[] = [
     colors: [{ name: "Negro", hex: "#16171a" }],
     tags: ["negro", "impermeable"],
     season: "invierno",
+    homologation: "EN 13594 (nivel 1)",
+    ...safety,
     equipment_variants: variants("DEMO-GI", ["Negro"], ["M", "L", "XL"], () => 3),
   },
   {
@@ -151,6 +180,9 @@ const ROWS: EquipmentRow[] = [
     rating: 4.5,
     review_count: 4,
     badges: ["new"],
+    images: img("chaqueta-t"),
+    homologation: "EN 17092-3 (clase AA)",
+    ...safety,
     tags: ["gris", "negro", "textil"],
     equipment_variants: variants("DEMO-CT", ["Gris", "Negro"], ["S", "M", "L", "XL", "XXL"], (i) => i % 3),
   },
@@ -166,6 +198,7 @@ const ROWS: EquipmentRow[] = [
     price: 329,
     colors: [{ name: "Negro", hex: "#16171a" }],
     tags: ["negro"],
+    supplier_lead_days: 5,
     equipment_variants: variants("DEMO-CC", ["Negro"], ["M", "L", "XL"], () => 1),
   },
   {
@@ -211,8 +244,11 @@ const ROWS: EquipmentRow[] = [
     price: 239,
     compare_at_price: 269,
     colors: [{ name: "Blanco", hex: "#f2f2f2" }],
+    images: img("botas-alp-t"),
+    homologation: "EN 13634",
+    ...safety,
     tags: ["blanco", "enduro"],
-    equipment_variants: variants("DEMO-BO", ["Blanco"], ["41", "42", "43", "44"], () => 5),
+    equipment_variants: variants("DEMO-BO", ["Blanco"], ["41", "42", "43", "44"], (i) => (i === 1 ? 0 : 5)),
   },
   {
     ...base,
@@ -269,6 +305,151 @@ const ROWS: EquipmentRow[] = [
     stock: 0,
     tags: ["accesorio"],
   },
+  {
+    ...base,
+    id: "mock-16",
+    slug: "demo-gafas-off-road",
+    brand: "Tercera Marca Demo",
+    name: "[DEMO] Gafas off-road, lente transparente",
+    category: "gafas",
+    type: "off-road",
+    description: "Producto de ejemplo para desarrollo.",
+    price: 59.95,
+    images: img("gafas-t"),
+    stock: 7,
+    manual_rank: 3,
+    tags: ["enduro"],
+  },
+  {
+    ...base,
+    id: "mock-17",
+    slug: "demo-camiseta-tecnica",
+    brand: "Otra Marca Demo",
+    name: "[DEMO] Camiseta técnica manga larga",
+    category: "camisetas",
+    type: "tecnica",
+    description: "Producto de ejemplo para desarrollo.",
+    price: 44.95,
+    images: img("camiseta-t"),
+    colors: [{ name: "Blanco y negro", hex: "#d9d9d9" }],
+    uses: ["enduro"],
+    tags: ["enduro"],
+    equipment_variants: variants("DEMO-CTL", ["Blanco y negro"], ["S", "M", "L", "XL"], (i) => (i === 0 ? 0 : 6)),
+  },
+  {
+    ...base,
+    id: "mock-18",
+    slug: "demo-pantalon-enduro",
+    brand: "Otra Marca Demo",
+    name: "[DEMO] Pantalón enduro con rodillera",
+    category: "pantalones",
+    type: "enduro",
+    description: "Producto de ejemplo para desarrollo.",
+    price: 139.95,
+    images: img("pantalon-t"),
+    colors: [{ name: "Gris", hex: "#6b6f76" }],
+    manual_rank: 4,
+    tags: ["enduro"],
+    equipment_variants: variants("DEMO-PE", ["Gris"], ["30", "32", "34", "36"], () => 3),
+  },
+  {
+    ...base,
+    id: "mock-19",
+    slug: "demo-botas-enduro-negras",
+    brand: "Cuarta Marca Demo",
+    name: "[DEMO] Botas enduro, negro y blanco",
+    category: "botas",
+    type: "off-road",
+    description: "Producto de ejemplo para desarrollo.",
+    price: 389,
+    images: img("botas-negras-t"),
+    colors: [{ name: "Negro", hex: "#16171a" }],
+    manual_rank: 2,
+    homologation: "EN 13634",
+    ...safety,
+    tags: ["enduro"],
+    equipment_variants: variants("DEMO-BN", ["Negro"], ["41", "42", "43", "44", "45"], (i) => (i === 0 ? 0 : 2)),
+  },
+  {
+    ...base,
+    id: "mock-20",
+    slug: "demo-botas-enduro-fluor",
+    brand: "Cuarta Marca Demo",
+    name: "[DEMO] Botas enduro, blanco y flúor",
+    category: "botas",
+    type: "off-road",
+    description: "Producto de ejemplo para desarrollo.",
+    price: 389,
+    images: img("botas-fluor-t"),
+    colors: [{ name: "Blanco", hex: "#f2f2f2" }],
+    tags: ["enduro"],
+    equipment_variants: variants("DEMO-BF", ["Blanco"], ["42", "43", "44", "45"], (i) => (i === 1 ? 1 : 0)),
+  },
+  {
+    ...base,
+    id: "mock-21",
+    slug: "demo-guantes-off-road",
+    brand: "Tercera Marca Demo",
+    name: "[DEMO] Guantes off-road ligeros",
+    category: "guantes",
+    type: "off-road",
+    description: "Producto de ejemplo para desarrollo.",
+    price: 34.95,
+    images: img("guantes-t"),
+    colors: [{ name: "Gris", hex: "#6b6f76" }],
+    tags: ["enduro"],
+    equipment_variants: variants("DEMO-GO", ["Gris"], ["S", "M", "L", "XL"], () => 9),
+  },
+  {
+    ...base,
+    id: "mock-22",
+    slug: "demo-casco-infantil",
+    brand: "Otra Marca Demo",
+    name: "[DEMO] Casco off-road infantil",
+    category: "cascos",
+    type: "off-road",
+    description: "Producto de ejemplo para desarrollo.",
+    price: 119.95,
+    images: img("casco-mano"),
+    gender: "infantil",
+    uses: ["infantil", "enduro"],
+    colors: [{ name: "Negro", hex: "#16171a" }],
+    homologation: "ECE 22.06",
+    ...safety,
+    tags: ["enduro"],
+    equipment_variants: variants("DEMO-CK", ["Negro"], ["XS", "S", "M"], () => 2),
+  },
+  {
+    ...base,
+    id: "mock-23",
+    slug: "demo-peto",
+    brand: "Otra Marca Demo",
+    name: "[DEMO] Peto integral",
+    category: "protecciones",
+    type: "peto",
+    description: "Producto de ejemplo para desarrollo.",
+    price: 129.95,
+    uses: ["enduro"],
+    homologation: "EN 1621-2 y EN 1621-3",
+    ...safety,
+    tags: ["enduro"],
+    equipment_variants: variants("DEMO-PI", ["Negro"], ["S", "M", "L", "XL"], () => 2),
+  },
+  {
+    ...base,
+    id: "mock-24",
+    slug: "demo-kit-mantenimiento",
+    brand: "Rieju",
+    name: "[DEMO] Kit de mantenimiento, 30 horas",
+    category: "recambios",
+    type: "kit",
+    description: "Producto de ejemplo: filtro de aceite, bujía y juntas.",
+    price: 64.9,
+    stock: 4,
+    features: ["Filtro de aceite", "Bujía", "Juntas"],
+    compatible_models: ["rieju-mr-pro-300i-2026", "rieju-mr-pro-125"],
+    tags: ["recambio"],
+  },
 ];
 
 export const MOCK_EQUIPMENT: EquipmentProduct[] = ROWS.map((r, i) => ({
@@ -280,8 +461,28 @@ export const MOCK_FEATURED_IDS = new Set(ROWS.filter((_, i) => i % 2 === 0).map(
 
 /** Reseñas ficticias para maquetar la ficha (solo productos mock, nunca en producción). */
 export const MOCK_REVIEWS: Record<string, ProductReview[]> = {
+  "mock-3": [
+    { id: "mock-r3", author: "Cliente Demo", rating: 5, title: "Aquí irá la opinión de un comprador", body: "Texto de ejemplo. Se pide por email 7 días después de la entrega y se publica tal cual.", date: "2026-11-12", size: "M", fit: "exact", verified: true },
+    { id: "mock-r4", author: "Otro Cliente Demo", rating: 4, title: "Y aquí, la siguiente", body: "Texto de ejemplo. Saber qué talla compró cada uno ayuda a acertar con la tuya.", date: "2026-10-30", size: "L", fit: "exact", verified: true, reply: "Respuesta de ejemplo de la tienda." },
+  ],
   "mock-1": [
     { id: "mock-r1", author: "Cliente Demo", rating: 5, title: "[DEMO] Título de ejemplo", body: "Comentario de ejemplo para desarrollo. No es una reseña real.", date: "2026-09-12" },
     { id: "mock-r2", author: "Otro Cliente Demo", rating: 4, body: "[DEMO] Segundo comentario de ejemplo, sin título.", date: "2026-08-30" },
   ],
 };
+
+/** Tablas de ejemplo: las reales son siempre las oficiales de cada marca. */
+export const MOCK_SIZE_GUIDES: SizeGuide[] = ["Marca Demo", "Otra Marca Demo"].flatMap((brand) => [
+  {
+    id: `mock-g-cabeza-${brand}`, name: `[DEMO] Cascos ${brand}`, brand, measure: "cabeza" as const, audience: "adulto" as const, source: null, notes: "Tabla de ejemplo.",
+    sizes: [["XS", 53, 54], ["S", 55, 56], ["M", 57, 58], ["L", 59, 60], ["XL", 61, 62], ["XXL", 63, 64]].map(([size, min, max]) => ({ size: String(size), min: Number(min), max: Number(max) })),
+  },
+  {
+    id: `mock-g-mano-${brand}`, name: `[DEMO] Guantes ${brand}`, brand, measure: "mano" as const, audience: "adulto" as const, source: null, notes: "Tabla de ejemplo.",
+    sizes: [["S", 18, 19], ["M", 19.5, 20.5], ["L", 21, 22], ["XL", 22.5, 23.5]].map(([size, min, max]) => ({ size: String(size), min: Number(min), max: Number(max) })),
+  },
+  {
+    id: `mock-g-pie-${brand}`, name: `[DEMO] Botas ${brand}`, brand, measure: "pie" as const, audience: "adulto" as const, source: null, notes: "Tabla de ejemplo.",
+    sizes: [["40", 25.5], ["41", 26], ["42", 27], ["43", 27.5], ["44", 28], ["45", 29]].map(([size, cm]) => ({ size: String(size), min: Number(cm), max: Number(cm) })),
+  },
+]);

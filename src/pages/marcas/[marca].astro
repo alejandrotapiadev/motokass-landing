@@ -1,0 +1,36 @@
+---
+import ListingPage from "../../components/commerce/ListingPage.astro";
+import { getEquipmentByBrand } from "../../lib/catalog/equipment";
+import { getActiveCategories } from "../../lib/catalog/equipment-categories";
+import { getSizeGuides } from "../../lib/catalog/size-guides-repo";
+import { LISTING_CACHE } from "../../lib/http";
+
+const slug = (Astro.params.marca ?? "").toLowerCase();
+const result = await getEquipmentByBrand(slug);
+if (!result.products.length) return Astro.rewrite("/404");
+Astro.response.headers.set("Cache-Control", LISTING_CACHE);
+
+const name = result.products[0].brand;
+const cats = getActiveCategories().filter((c) => result.products.some((p) => p.category === c.slug)).map((c) => c.name.toLowerCase());
+const list = cats.length > 1 ? `${cats.slice(0, -1).join(", ")} y ${cats.at(-1)}` : cats[0] ?? "equipamiento";
+const guides = (await getSizeGuides()).filter((g) => g.brand.toLowerCase() === name.toLowerCase());
+---
+
+<ListingPage
+  title={`${name} | ${list.charAt(0).toUpperCase()}${list.slice(1)} de moto | MOTOKASS Ávila`}
+  description={`${list.charAt(0).toUpperCase()}${list.slice(1)} de ${name}. Compra online con envío a Península o recógelo gratis en nuestra tienda de Ávila.`}
+  h1={name}
+  intro={`${list.charAt(0).toUpperCase()}${list.slice(1)} de ${name}.`}
+  crumbs={[{ label: "Inicio", href: "/" }, { label: "Marcas", href: "/marcas" }, { label: name }]}
+  result={result}
+  baseUrl={`/marcas/${slug}`}
+  noun="productos"
+  mixed
+  allLabel={`Todo ${name}`}
+>
+  {guides.length > 0 && <p class="brand-guide"><strong>¿Cómo talla {name}?</strong> <a class="link" href={`/guia-de-tallas?marca=${encodeURIComponent(slug)}`}>Mira su guía de tallas</a></p>}
+</ListingPage>
+
+<style>
+.brand-guide { border-top: 1px solid var(--line); margin: 3rem 0 0; padding-top: 1.5rem; }
+</style>

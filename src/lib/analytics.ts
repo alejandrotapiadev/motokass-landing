@@ -13,6 +13,7 @@
 export type AnalyticsEvent =
   | "view_product"
   | "view_motorcycle"
+  | "stock_alert"
   | "add_to_cart"
   | "remove_from_cart"
   | "begin_checkout"

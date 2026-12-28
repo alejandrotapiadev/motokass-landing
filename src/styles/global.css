@@ -340,3 +340,19 @@ img { max-width: 100%; }
 @media (max-width: 560px) {
   .fields--stack { grid-template-columns: 1fr; }
 }
+
+/* Estrellas de las opiniones */
+.stars { display: inline-flex; gap: 1px; color: #D5D6D9; font-size: .95rem; line-height: 1; letter-spacing: 0; }
+.stars .on { color: var(--ink); }
+.stars .half { background: linear-gradient(90deg, var(--ink) 50%, #D5D6D9 50%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Caja de ayuda por WhatsApp */
+.wa-box { display: flex; align-items: center; gap: 1rem; background: #EAF7EF; border-radius: var(--radius-lg); padding: 1.1rem 1.4rem; }
+.wa-box > svg { color: #128C4A; flex: none; }
+.wa-box b { display: block; }
+.wa-box div > span { font-size: .9rem; color: #4A5560; }
+.wa-box .btn { margin-left: auto; }
+@media (max-width: 760px) {
+  .wa-box { display: grid; grid-template-columns: 30px 1fr; padding: 1rem; }
+  .wa-box .btn { grid-column: 1 / -1; margin: 0; }
+}

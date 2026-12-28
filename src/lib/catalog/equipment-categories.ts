@@ -23,6 +23,8 @@ export interface EquipmentCategory {
   name: string;
   /** Nombre en singular, para textos tipo "Ver casco". */
   singular: string;
+  /** «este casco», «estas botas»: para los títulos de la ficha. */
+  thisOne: string;
   /** Icono de línea (clave de icons.ts). */
   icon: string;
   /** Grupo del mega menú. */
@@ -50,6 +52,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "cascos",
     name: "Cascos",
     singular: "casco",
+    thisOne: "este casco",
     icon: "helmet",
     menuGroup: "cascos",
     seo: {
@@ -78,6 +81,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "guantes",
     name: "Guantes",
     singular: "guante",
+    thisOne: "estos guantes",
     icon: "glove",
     menuGroup: "ropa",
     seo: {
@@ -105,6 +109,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "chaquetas",
     name: "Chaquetas",
     singular: "chaqueta",
+    thisOne: "esta chaqueta",
     icon: "jacket",
     menuGroup: "ropa",
     seo: {
@@ -133,6 +138,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "camisetas",
     name: "Camisetas",
     singular: "camiseta",
+    thisOne: "esta camiseta",
     icon: "tshirt",
     menuGroup: "ropa",
     seo: {
@@ -156,6 +162,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "botas",
     name: "Botas",
     singular: "bota",
+    thisOne: "estas botas",
     icon: "boot",
     menuGroup: "botas",
     seo: {
@@ -181,6 +188,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "pantalones",
     name: "Pantalones",
     singular: "pantalón",
+    thisOne: "este pantalón",
     icon: "pants",
     menuGroup: "ropa",
     seo: { title: "Pantalones de moto | MOTOKASS", description: "Pantalones de moto de enduro, textiles, vaqueros y de cuero en MOTOKASS Ávila." },
@@ -202,6 +210,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "accesorios",
     name: "Accesorios",
     singular: "accesorio",
+    thisOne: "este accesorio",
     icon: "bag",
     menuGroup: "accesorios",
     seo: {
@@ -227,6 +236,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "gafas",
     name: "Gafas",
     singular: "gafas",
+    thisOne: "estas gafas",
     icon: "goggles",
     menuGroup: "cascos",
     seo: {
@@ -250,6 +260,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "protecciones",
     name: "Protecciones",
     singular: "protección",
+    thisOne: "esta protección",
     icon: "shield",
     menuGroup: "accesorios",
     seo: { title: "Protecciones para moto | MOTOKASS", description: "Petos, rodilleras, espalderas y protecciones para moto en MOTOKASS Ávila." },
@@ -273,6 +284,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     slug: "recambios",
     name: "Recambios",
     singular: "recambio",
+    thisOne: "este recambio",
     icon: "wrench",
     menuGroup: "recambios",
     seo: {

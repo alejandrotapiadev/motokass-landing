@@ -3,7 +3,8 @@ import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
 import { getAllMotorcycles } from "@/lib/catalog/motorcycles";
 import { getActiveCategories } from "@/lib/catalog/equipment-categories";
-import { getEquipment } from "@/lib/catalog/equipment";
+import { EQUIPMENT_USES, productUses, useUrl } from "@/lib/catalog/equipment-uses";
+import { getAllProducts, getBrands } from "@/lib/catalog/equipment";
 import { BLOG_ENABLED, COMPARE_ENABLED, SITE } from "@/lib/site";
 
 /**
@@ -38,9 +39,16 @@ export const GET: APIRoute = async () => {
 
   for (const c of getActiveCategories()) entries.push({ path: `/equipamiento/${c.slug}`, priority: 0.8, changefreq: "weekly" });
 
-  const { products, source } = await getEquipment();
+  // Usos y marcas solo con productos reales: vacíos no se indexan
+  const { products, source } = await getAllProducts();
   if (source === "supabase") {
     for (const p of products) entries.push({ path: p.url, priority: 0.6, changefreq: "weekly" });
+    for (const u of EQUIPMENT_USES) {
+      if (products.some((p) => productUses(p).includes(u.slug))) entries.push({ path: useUrl(u.slug), priority: 0.8, changefreq: "weekly" });
+    }
+    const brands = await getBrands();
+    if (brands.length) entries.push({ path: "/marcas", priority: 0.6, changefreq: "weekly" });
+    for (const b of brands) entries.push({ path: `/marcas/${b.slug}`, priority: 0.7, changefreq: "weekly" });
   }
 
   if (BLOG_ENABLED) {

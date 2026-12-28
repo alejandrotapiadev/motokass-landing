@@ -1,159 +1,162 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../ui/Icon";
-import { Stars } from "./ProductCard";
+import Modal from "../ui/Modal";
+import SizeGuideTool from "../size/SizeGuideTool";
+import ProductGallery from "./ProductGallery";
+import StockAlert from "./StockAlert";
+import { Stars } from "./Stars";
 import type { EquipmentProduct } from "../../lib/catalog/types";
-import { AVAILABILITY_LABEL, discountPercent, formatPrice } from "../../lib/catalog/types";
-import { availabilityFromStock, findVariant, variantStock } from "../../lib/catalog/equipment-mapper";
+import { discountPercent, formatPrice } from "../../lib/catalog/types";
+import { findVariant, priceFrom, variantStock } from "../../lib/catalog/equipment-mapper";
+import { brandUrl } from "../../lib/catalog/brands";
+import { getCategory } from "../../lib/catalog/equipment-categories";
+import { MEASURES, rangeText, type SizeGuide } from "../../lib/catalog/size-guides";
+import { fitLabel } from "../../lib/catalog/fit";
 import { addToCart } from "../../lib/commerce/actions";
+import { STORE_CONFIG, isOnlineCheckoutConfigured, shippingText } from "../../lib/commerce/store-config";
+import { pickupLine, returnsLine, shippingLine } from "../../lib/commerce/promise-text";
+import { useNow } from "../../lib/useNow";
 import { track } from "../../lib/analytics";
 import "./ProductDetail.css";
 
 interface Props {
   product: EquipmentProduct;
-  categoryIcon: string;
-  /** URL de WhatsApp para dudas de talla (se genera en servidor). */
-  sizeHelpUrl: string;
-  sizeGuideUrl?: string | null;
+  guide?: SizeGuide | null;
+  /** Enlace de WhatsApp con el producto ya escrito; se le añade la talla. */
+  helpUrl: string;
+  initialSize?: string | null;
+  now?: number;
 }
 
-export default function ProductDetail({ product: p, categoryIcon, sizeHelpUrl, sizeGuideUrl }: Props) {
-  // Color inicial: el primero con stock (si lo hay), para no abrir la ficha en una variante agotada.
+const PAY = STORE_CONFIG.paymentMethods.flatMap((m) => (m === "Tarjeta" ? ["Visa", "Mastercard"] : [m]));
+
+export default function ProductDetail({ product: p, guide = null, helpUrl, initialSize = null, now: serverNow = Date.now() }: Props) {
+  // Color inicial: el primero con stock (o con la talla que se pide), para no abrir en algo agotado.
   const [color, setColor] = useState<string | null>(
-    (p.colors.find((c) => variantStock(p, c.name, null) > 0) ?? p.colors[0])?.name ?? null,
+    (p.colors.find((c) => variantStock(p, c.name, initialSize) > 0) ?? p.colors.find((c) => variantStock(p, c.name, null) > 0) ?? p.colors[0])?.name ?? null,
   );
   // Talla única: se preselecciona solo si tiene stock.
-  const [size, setSize] = useState<string | null>(
-    p.sizes.length === 1 && variantStock(p, color, p.sizes[0]) > 0 ? p.sizes[0] : null,
-  );
-  const [qty, setQty] = useState(1);
-  const [imgIndex, setImgIndex] = useState(0);
+  const [size, setSize] = useState<string | null>(() => {
+    const wanted = initialSize ?? (p.sizes.length === 1 ? p.sizes[0] : null);
+    return wanted && p.sizes.includes(wanted) && variantStock(p, color, wanted) > 0 ? wanted : null;
+  });
   const [sizeError, setSizeError] = useState(false);
+  const [alertSize, setAlertSize] = useState<string | null>(null);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [showSticky, setShowSticky] = useState(false);
-  const actionsRef = useRef<HTMLDivElement>(null);
+  const ctaRef = useRef<HTMLDivElement>(null);
+  const now = useNow(serverNow);
 
-  // Barra fija de compra en móvil cuando el botón principal no está visible
+  const category = getCategory(p.category);
+  const measure = category?.measure ?? null;
+
+  // Botón de compra fijo en el móvil cuando el principal no está a la vista (y entonces sobra la barra de navegación)
   useEffect(() => {
-    const el = actionsRef.current;
+    const el = ctaRef.current;
     if (!el || !("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(([e]) => setShowSticky(!e.isIntersecting && e.boundingClientRect.top > 0), { threshold: 0 });
+    const io = new IntersectionObserver(([e]) => setShowSticky(!e.isIntersecting), { threshold: 0 });
     io.observe(el);
     return () => io.disconnect();
   }, []);
+  useEffect(() => {
+    document.body.classList.toggle("is-buying", showSticky);
+    return () => document.body.classList.remove("is-buying");
+  }, [showSticky]);
 
   useEffect(() => {
-    track("view_product", {
-      item_id: p.sku ?? p.id,
-      item_name: p.name,
-      item_brand: p.brand,
-      item_category: p.category,
-      price: p.price,
-      currency: "EUR",
-    });
+    track("view_product", { item_id: p.sku ?? p.id, item_name: p.name, item_brand: p.brand, item_category: p.category, price: p.price, currency: "EUR" });
   }, [p.id]);
 
   const images = useMemo(() => {
     const byColor = p.colors.find((c) => c.name === color)?.images;
     return byColor?.length ? byColor : p.images;
   }, [p, color]);
-  useEffect(() => setImgIndex(0), [color]);
 
   function pickColor(name: string) {
     setColor(name);
-    setQty(1);
+    setAlertSize(null);
     // La talla elegida puede no tener stock en el nuevo color.
     if (size && variantStock(p, name, size) <= 0) setSize(null);
   }
 
-  const variant = findVariant(p, color, size);
-  const price = variant?.price ?? p.price;
-  const discount = discountPercent({ price, compareAtPrice: p.compareAtPrice });
   const needsSize = p.sizes.length > 0;
-  const stockForSelection = needsSize && !size ? variantStock(p, color, null) : variantStock(p, color, size);
-  const availability = p.variants.length ? availabilityFromStock(stockForSelection) : p.availability;
-  const soldOut = availability === "out_of_stock";
-  const maxQty = Math.max(1, Math.min(10, stockForSelection || 10));
-  const hasSoldOutSizes = needsSize && p.sizes.some((s) => variantStock(p, color, s) <= 0);
+  const variant = findVariant(p, color, size);
+  const from = priceFrom(p);
+  const price = variant ? variant.price ?? p.price : from.price;
+  const discount = discountPercent({ price, compareAtPrice: p.compareAtPrice });
+  const units = variantStock(p, color, needsSize ? size : null);
+  const soldOut = variantStock(p, color, null) <= 0;
+  const outSizes = p.sizes.filter((s) => variantStock(p, color, s) <= 0);
+  const row = size ? guide?.sizes.find((r) => r.size === size) : null;
+  const waUrl = `${helpUrl}${size ? encodeURIComponent(` (talla ${size})`) : ""}`;
+  const ship = price != null ? shippingText(price) : null;
+  const fit = fitLabel(p.fit);
 
-  function add(goToCart: boolean) {
+  const lines = [
+    { icon: "truck", line: !soldOut && price != null ? shippingLine(price, now, p.supplierLeadDays) : null },
+    { icon: "store", line: soldOut ? null : pickupLine(now, { leadDays: p.supplierLeadDays, units, size: needsSize ? size : null }) },
+    { icon: "return", line: returnsLine(needsSize) },
+  ];
+
+  function pickSize(s: string) {
+    if (variantStock(p, color, s) <= 0) {
+      setAlertSize(s);
+      return;
+    }
+    setSize(s);
+    setSizeError(false);
+    setAlertSize(null);
+  }
+
+  function add() {
     if (soldOut) return;
     if (needsSize && !size) {
       setSizeError(true);
       document.getElementById("pd-sizes")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    addToCart(p, { color, size, quantity: qty });
-    if (goToCart) {
-      track("begin_checkout", { value: (price ?? 0) * qty, currency: "EUR", source: "buy_now" });
-      window.location.href = "/carrito";
-    }
+    addToCart(p, { color, size });
   }
 
   return (
     <div className="pd">
-      {/* Galería */}
-      <div className="pd__gallery">
-        <div className="pd__main">
-          {images[imgIndex] ? (
-            <img key={images[imgIndex]} src={images[imgIndex]} alt={`${p.name}${color ? ` — ${color}` : ""}`} width={900} height={900} fetchPriority="high" />
-          ) : (
-            <span className="pd__placeholder"><Icon name={categoryIcon} size={120} strokeWidth={1} /></span>
-          )}
-          {discount && <span className="badge badge--accent pd__discount">-{discount}%</span>}
-          {images.length > 1 && (
-            <>
-              <button type="button" className="pd__nav pd__nav--prev" onClick={() => setImgIndex((i) => (i - 1 + images.length) % images.length)} aria-label="Imagen anterior">
-                <Icon name="chevron-left" size={22} />
-              </button>
-              <button type="button" className="pd__nav pd__nav--next" onClick={() => setImgIndex((i) => (i + 1) % images.length)} aria-label="Imagen siguiente">
-                <Icon name="chevron-right" size={22} />
-              </button>
-            </>
-          )}
-        </div>
-        {images.length > 1 && (
-          <div className="pd__thumbs" role="tablist" aria-label="Imágenes del producto">
-            {images.map((src, i) => (
-              <button key={src} type="button" role="tab" aria-selected={i === imgIndex} onClick={() => setImgIndex(i)} className="pd__thumb">
-                <img src={src} alt="" loading="lazy" width={96} height={96} />
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <ProductGallery images={images} name={`${p.brand} ${p.name}${color && p.colors.length > 1 ? `, ${color}` : ""}`} icon={category?.icon ?? "helmet"}>
+        <span className="pd__badges">
+          {discount && <span className="badge badge--accent">-{discount}%</span>}
+          {p.badges.includes("new") && <span className="badge badge--brand">Nuevo</span>}
+        </span>
+      </ProductGallery>
 
-      {/* Compra */}
       <div className="pd__buy">
-        <span className="pd__brand">{p.brand}</span>
-        <h1 className="pd__name">{p.name}</h1>
+        <p className="pd__brand">{p.brand} · <a href={brandUrl(p.brand)}>Ver todo de la marca</a></p>
+        <h1 className="page-title">{p.name}</h1>
         {p.rating != null && p.reviewCount > 0 && (
-          <a href="#opiniones" className="pd__rating">
-            <Stars rating={p.rating} /> <span>({p.reviewCount} {p.reviewCount === 1 ? "valoración" : "valoraciones"})</span>
-          </a>
+          <p className="pd__rate">
+            <Stars rating={p.rating} /> {p.rating.toLocaleString("es-ES", { minimumFractionDigits: 1 })} · <a href="#opiniones">{p.reviewCount} {p.reviewCount === 1 ? "opinión" : "opiniones"} de compradores</a>
+            {fit && <> · {fit}</>}
+          </p>
         )}
 
-        <div className="pd__price">
-          {price != null && <span className={`pd__now${discount ? " pd__now--sale" : ""}`}>{formatPrice(price)}</span>}
-          {p.compareAtPrice != null && <s>{formatPrice(p.compareAtPrice)}</s>}
-          {discount && <span className="badge badge--accent">Ahorras {formatPrice(p.compareAtPrice! - (price ?? 0))}</span>}
+        <div>
+          <p className="pd__price">
+            {price != null && <b className={discount ? "is-sale" : ""}>{!variant && from.varies && <small>Desde </small>}{formatPrice(price)}</b>}
+            {discount && <s><span className="sr-only">Antes </span>{formatPrice(p.compareAtPrice!)}</s>}
+            <span>IVA incluido{ship && <> · <strong className={ship.includes("gratis") ? "is-ok" : ""}>{ship}</strong></>}</span>
+          </p>
+          {discount && <p className="pd__was">El precio tachado es el más bajo de los 30 días anteriores a la rebaja.</p>}
         </div>
-        <p className="pd__tax">IVA incluido</p>
 
-        {p.colors.length > 0 && (
+        {p.colors.length > 1 && (
           <fieldset className="pd__opt">
-            <legend>Color: <strong>{color}</strong></legend>
+            <legend><b>Color: {color}</b></legend>
             <div className="pd__colors">
               {p.colors.map((c) => {
                 const out = variantStock(p, c.name, null) <= 0;
                 return (
                   <button
-                    key={c.name}
-                    type="button"
-                    className={`pd__swatch${out ? " pd__swatch--out" : ""}`}
-                    aria-pressed={c.name === color}
-                    aria-label={`${c.name}${out ? ", agotado" : ""}`}
-                    title={`${c.name}${out ? " (agotado)" : ""}`}
-                    onClick={() => pickColor(c.name)}
-                    style={{ background: c.hex ?? "#ccc" }}
+                    key={c.name} type="button" className={out ? "off" : ""} aria-pressed={c.name === color}
+                    aria-label={`${c.name}${out ? ", agotado" : ""}`} title={`${c.name}${out ? " (agotado)" : ""}`}
+                    onClick={() => pickColor(c.name)} style={{ background: c.hex ?? "#ccc" }}
                   />
                 );
               })}
@@ -162,90 +165,77 @@ export default function ProductDetail({ product: p, categoryIcon, sizeHelpUrl, s
         )}
 
         {needsSize && (
-          <fieldset className={`pd__opt${sizeError ? " pd__opt--error" : ""}`} id="pd-sizes">
-            <legend>
-              Talla{size ? <>: <strong>{size}</strong></> : ""}
+          <fieldset className={`pd__opt${sizeError ? " has-error" : ""}`} id="pd-sizes">
+            <legend className="pd__legend">
+              <span><b>{size ? `Talla: ${size}` : "Elige tu talla"}</b>{row && measure && <span className="is-muted"> · {rangeText(row)} {MEASURES[measure].of}</span>}</span>
+              {measure && <button type="button" className="pd__guide" onClick={() => setGuideOpen(true)}><Icon name="ruler" size={15} /> Guía de tallas</button>}
             </legend>
             <div className="pd__sizes">
               {p.sizes.map((s) => {
                 const ok = variantStock(p, color, s) > 0;
                 return (
-                  <button
-                    key={s}
-                    type="button"
-                    className="pd__size"
-                    aria-pressed={s === size}
-                    disabled={!ok}
-                    aria-label={`Talla ${s}${ok ? "" : ", agotada"}`}
-                    title={ok ? undefined : "Agotada"}
-                    onClick={() => {
-                      setSize(s);
-                      setSizeError(false);
-                      setQty(1);
-                    }}
-                  >
-                    {s}
-                  </button>
+                  <button key={s} type="button" className={ok ? "" : "off"} aria-pressed={s === size} aria-label={`Talla ${s}${ok ? "" : ", agotada: avísame cuando vuelva"}`} onClick={() => pickSize(s)}>{s}</button>
                 );
               })}
             </div>
-            {sizeError && <p className="pd__error" role="alert">Elige una talla para continuar.</p>}
-            {hasSoldOutSizes && <p className="pd__size-note">Las tallas tachadas están agotadas{p.colors.length > 1 ? " en este color" : ""}.</p>}
-            <div className="pd__size-help">
-              {sizeGuideUrl ? (
-                <a href={sizeGuideUrl}>Guía de tallas</a>
-              ) : (
-                <a href={sizeHelpUrl} target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="pdp_size_help">
-                  ¿Dudas con la talla? Te asesoramos
-                </a>
-              )}
-            </div>
+            {sizeError && <p className="field__error" role="alert">Elige una talla para continuar.</p>}
+            {alertSize ? (
+              <StockAlert key={`${color}-${alertSize}`} productId={p.id} color={color} size={alertSize} what={`la talla ${alertSize}`} onClose={() => setAlertSize(null)} />
+            ) : (
+              !soldOut && outSizes.length > 0 && (
+                <p className="pd__alert">
+                  {outSizes.length === 1 ? `¿Necesitas la ${outSizes[0]}? ` : "¿Tu talla está tachada? Púlsala y "}
+                  {outSizes.length === 1 ? <button type="button" className="link" onClick={() => setAlertSize(outSizes[0])}>Avísame cuando vuelva</button> : "te avisamos cuando vuelva."}
+                </p>
+              )
+            )}
           </fieldset>
         )}
 
-        <p className={`pd__stock pd__stock--${availability}`}>
-          <span aria-hidden="true" />
-          {AVAILABILITY_LABEL[availability]}
-          {availability === "low_stock" && stockForSelection > 0 && ` (${stockForSelection} disponibles)`}
-        </p>
-
-        <div className="pd__actions" ref={actionsRef}>
-          <div className="pd__qty" aria-label="Cantidad">
-            <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Restar una unidad" disabled={qty <= 1}>
-              <Icon name="minus" size={16} />
-            </button>
-            <span aria-live="polite">{qty}</span>
-            <button type="button" onClick={() => setQty((q) => Math.min(maxQty, q + 1))} aria-label="Sumar una unidad" disabled={qty >= maxQty}>
-              <Icon name="plus" size={16} />
-            </button>
-          </div>
-          <button type="button" className="btn btn--dark pd__add" onClick={() => add(false)} disabled={soldOut}>
-            {soldOut ? "Sin stock" : "Añadir al carrito"}
-          </button>
+        <div ref={ctaRef}>
+          {soldOut ? (
+            !alertSize && <StockAlert productId={p.id} color={color} size={null} what={p.colors.length > 1 && color ? `en ${color.toLowerCase()}` : "este producto"} />
+          ) : (
+            <button type="button" className="btn btn--accent btn--block pd__cta" onClick={add}>Añadir al carrito</button>
+          )}
         </div>
-        {!soldOut && (
-          <button type="button" className="btn btn--accent btn--block" onClick={() => add(true)}>
-            Comprar ahora
-          </button>
-        )}
-        {soldOut && (
-          <a href={sizeHelpUrl} className="btn btn--outline btn--block" target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="pdp_sold_out">
-            <Icon name="whatsapp" size={18} /> Consultar disponibilidad
-          </a>
-        )}
-        {p.sku && <p className="pd__sku">Ref.: {variant?.sku ?? p.sku}</p>}
+
+        <ul className="pd__deliv">
+          {lines.map(({ icon, line }) => line && (
+            <li key={icon}><Icon name={icon} size={22} /><div><b>{line.title}</b><span>{line.text}</span></div></li>
+          ))}
+        </ul>
+
+        <a className="pd__wa" href={waUrl} target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="pdp">
+          <Icon name="whatsapp" size={22} />
+          <span>{needsSize && measure ? <><b>¿Dudas con la talla?</b> Mándanos tu medida por WhatsApp</> : <><b>¿Tienes dudas?</b> Pregúntanos por WhatsApp</>}</span>
+          <Icon name="chevron-right" size={18} />
+        </a>
+        {isOnlineCheckoutConfigured() && <ul className="paychips" aria-label="Formas de pago">{PAY.map((m) => <li key={m}>{m}</li>)}</ul>}
       </div>
 
       {!soldOut && (
-        <div className={`pd__sticky${showSticky ? " is-visible" : ""}`} aria-hidden={!showSticky}>
-          <div className="pd__sticky-info">
-            <strong>{price != null ? formatPrice(price) : ""}</strong>
-            <span>{size ? `Talla ${size}` : needsSize ? "Elige talla" : p.name}</span>
+        <div className={`pd__sticky${showSticky ? " is-visible" : ""}`} inert={!showSticky}>
+          <div>
+            <b>{price != null ? formatPrice(price) : ""}</b>
+            <small>{[needsSize ? (size ? `Talla ${size}` : "Elige talla") : null, ship].filter(Boolean).join(" · ")}</small>
           </div>
-          <button type="button" className="btn btn--dark" tabIndex={showSticky ? 0 : -1} onClick={() => add(false)}>
-            Añadir al carrito
-          </button>
+          <button type="button" className="btn btn--accent" onClick={add}>Añadir al carrito</button>
         </div>
+      )}
+
+      {guideOpen && measure && (
+        <Modal title={`Guía de tallas · ${category?.name} ${guide?.brand ?? p.brand}`} onClose={() => setGuideOpen(false)}>
+          <SizeGuideTool
+            measure={measure}
+            guide={guide}
+            stock={Object.fromEntries(p.sizes.map((s) => [s, variantStock(p, color, s) > 0]))}
+            selected={size}
+            helpUrl={waUrl}
+            onPick={(s) => { pickSize(s); setGuideOpen(false); }}
+            onAlert={(s) => { setAlertSize(s); setGuideOpen(false); }}
+          />
+        </Modal>
       )}
     </div>
   );

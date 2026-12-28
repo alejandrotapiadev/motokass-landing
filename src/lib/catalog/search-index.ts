@@ -3,7 +3,7 @@
  */
 import { getCollection } from "astro:content";
 import { getAllMotorcycles } from "./motorcycles";
-import { getEquipment } from "./equipment";
+import { getAllProducts } from "./equipment";
 import { EQUIPMENT_CATEGORIES } from "./equipment-categories";
 import { BLOG_ENABLED } from "../site";
 import { blogToDoc, equipmentToDoc, motorcycleToDoc, search, type SearchDoc } from "./search";
@@ -40,7 +40,7 @@ async function getBlogDocs(): Promise<SearchDoc[]> {
 export async function getSearchDocs(): Promise<SearchDoc[]> {
   if (cached && Date.now() - cached.at < TTL_MS) return cached.docs;
   const catName = new Map(EQUIPMENT_CATEGORIES.map((c) => [c.slug, c.name]));
-  const [{ products }, blog] = await Promise.all([getEquipment(), getBlogDocs()]);
+  const [{ products }, blog] = await Promise.all([getAllProducts(), getBlogDocs()]);
   const docs = [
     ...getAllMotorcycles().map(motorcycleToDoc),
     ...products.map((p) => equipmentToDoc(p, catName.get(p.category))),

@@ -9,7 +9,7 @@ import MotoCard from "../MotoCard.jsx";
 import ProductGrid from "../commerce/ProductGrid";
 import { getMotorcycleOffers, toLegacyMoto } from "../../lib/catalog/motorcycles";
 import { getEquipmentOffers } from "../../lib/catalog/equipment";
-import { EQUIPMENT_CATEGORIES } from "../../lib/catalog/equipment-categories";
+import { toListItem } from "../../lib/catalog/equipment-mapper";
 import { getActiveWorkshopOffers } from "../../data/workshop-offers";
 import { formatPrice } from "../../lib/catalog/types";
 
@@ -22,7 +22,6 @@ const { limit = 4, id = "ofertas" } = Astro.props;
 const motos = getMotorcycleOffers().slice(0, limit);
 const { products: equipment, source } = await getEquipmentOffers(limit);
 const workshop = getActiveWorkshopOffers().slice(0, limit);
-const icons = Object.fromEntries(EQUIPMENT_CATEGORIES.map((c) => [c.slug, c.icon]));
 
 const tabs = [
   { key: "motos", label: "Motos", count: motos.length },
@@ -67,7 +66,7 @@ const initial = tabs.find((t) => t.count > 0)?.key ?? "motos";
   <div role="tabpanel" id={`${id}-panel-equipamiento`} aria-labelledby={`${id}-tab-equipamiento`} hidden={initial !== "equipamiento"} class="offers__panel">
     {source === "mock" && equipment.length > 0 && <p class="dev-mock-banner">Datos DEMO de desarrollo</p>}
     {equipment.length ? (
-      <ProductGrid products={equipment} icons={icons} client:visible />
+      <ProductGrid products={equipment.map(toListItem)} />
     ) : (
       <div class="empty-state">
         <strong>No hay equipamiento rebajado en este momento.</strong>

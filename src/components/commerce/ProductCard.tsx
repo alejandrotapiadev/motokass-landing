@@ -1,154 +1,102 @@
-import { useMemo, useState } from "react";
 import Icon from "../ui/Icon";
 import type { EquipmentProduct } from "../../lib/catalog/types";
-import { AVAILABILITY_LABEL, discountPercent, formatPrice } from "../../lib/catalog/types";
-import { variantStock } from "../../lib/catalog/equipment-mapper";
-import { addToCart } from "../../lib/commerce/actions";
+import { discountPercent, formatPrice } from "../../lib/catalog/types";
+import { priceFrom } from "../../lib/catalog/equipment-mapper";
+import { sizeInStock } from "../../lib/catalog/equipment-filters";
+import { isCutout, photoSrc, photoSrcSet } from "../../lib/catalog/images";
+import { shippingText } from "../../lib/commerce/store-config";
 import "./ProductCard.css";
 
 export interface ProductCardProps {
   product: EquipmentProduct;
-  /** Icono de categoría para el placeholder sin imagen. */
+  /** Icono de categoría para el hueco sin foto. */
   categoryIcon?: string;
   /** Carga prioritaria (primeras tarjetas visibles). */
   priority?: boolean;
+  /** Tallas que el cliente ha filtrado: se marcan y la ficha se abre con ella puesta. */
+  sizes?: string[];
 }
 
-const BADGE_LABEL = { new: "Nuevo", sale: "Oferta", bestseller: "Más vendido" } as const;
+const MAX_SIZES = 8;
 
-export function Stars({ rating, count }: { rating: number; count?: number }) {
-  const rounded = Math.round(rating * 2) / 2;
-  return (
-    <span className="pc-stars" aria-label={`Valoración ${rating.toLocaleString("es-ES")} de 5${count ? `, ${count} reseñas` : ""}`}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <span key={i} className={i <= rounded ? "on" : i - 0.5 === rounded ? "half" : ""} aria-hidden="true">★</span>
-      ))}
-      {count ? <span className="pc-stars__count">({count})</span> : null}
-    </span>
-  );
-}
-
-export default function ProductCard({ product: p, categoryIcon = "helmet", priority = false }: ProductCardProps) {
-  const [color, setColor] = useState<string | null>(p.colors[0]?.name ?? null);
-  const [pickingSize, setPickingSize] = useState(false);
-  const discount = discountPercent(p);
+/** Todo lo que hace falta para descartar sin entrar: talla, precio, envío y stock. */
+export default function ProductCard({ product: p, categoryIcon = "helmet", priority = false, sizes = [] }: ProductCardProps) {
+  const { price, varies } = priceFrom(p);
+  const discount = varies ? null : discountPercent({ price, compareAtPrice: p.compareAtPrice });
   const soldOut = p.availability === "out_of_stock";
-  const hasSizes = p.sizes.length > 0;
+  const available = p.sizes.filter((s) => sizeInStock(p, s));
+  // Con muchas tallas se enseñan solo las que quedan
+  const shown = p.sizes.length > MAX_SIZES ? available : p.sizes;
+  const chosen = sizes.filter((s) => available.includes(s));
+  const href = chosen.length === 1 ? `${p.url}?talla=${encodeURIComponent(chosen[0])}` : p.url;
+  const src = p.images[0];
 
-  const images = useMemo(() => {
-    const byColor = p.colors.find((c) => c.name === color)?.images;
-    return byColor?.length ? byColor : p.images;
-  }, [p, color]);
+  const badges: { text: string; tone?: string }[] = [];
+  if (p.isMock) badges.push({ text: "Demo", tone: "pc__mock" });
+  if (discount) badges.push({ text: `-${discount}%`, tone: "badge--accent" });
+  if (!soldOut && p.sizes.length > 1 && available.length === 1) badges.push({ text: "Última talla" });
+  if (p.badges.includes("new")) badges.push({ text: "Nuevo", tone: "badge--brand" });
 
-  const sizeAvailable = (size: string) => variantStock(p, color, size) > 0;
-
-  function add(size: string | null) {
-    addToCart(p, { color, size });
-    setPickingSize(false);
-  }
-
-  function onPrimary() {
-    if (soldOut) return;
-    if (hasSizes) setPickingSize((v) => !v);
-    else add(null);
-  }
-
-  const badges = [...p.badges].filter((b) => b !== "sale" || !discount);
+  const ship = !soldOut && price != null ? shippingText(price) : null;
+  const stock = soldOut
+    ? "Agotado"
+    : p.supplierLeadDays != null
+      ? `Sale en ${p.supplierLeadDays} días laborables`
+      : p.stock > 0 && p.stock <= 3
+        ? p.stock === 1 ? "Queda 1" : `Quedan ${p.stock}`
+        : "En stock";
 
   return (
-    <article className={`pc${soldOut ? " pc--soldout" : ""}${pickingSize ? " pc--picking" : ""}`}>
-      <a href={p.url} className="pc__media" aria-label={p.name} tabIndex={-1}>
-        {images[0] ? (
-          <>
-            <img
-              src={images[0]}
-              alt={p.name}
-              loading={priority ? "eager" : "lazy"}
-              decoding="async"
-              width={600}
-              height={600}
-              className="pc__img"
-            />
-            {images[1] && <img src={images[1]} alt="" loading="lazy" decoding="async" width={600} height={600} className="pc__img pc__img--alt" />}
-          </>
+    <article className={`pc${soldOut ? " pc--soldout" : ""}`}>
+      <span className="pc__media">
+        {src ? (
+          <img
+            src={photoSrc(src, 800)}
+            srcSet={photoSrcSet(src)}
+            sizes="(max-width: 760px) 46vw, (max-width: 1080px) 30vw, 300px"
+            alt=""
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : undefined}
+            decoding="async"
+            width={600}
+            height={600}
+            className={`pc__img${isCutout(src) ? "" : " pc__img--photo"}`}
+          />
         ) : (
-          <span className="pc__placeholder">
-            <Icon name={categoryIcon} size={56} strokeWidth={1.2} />
+          <span className="pc__placeholder"><Icon name={categoryIcon} size={56} strokeWidth={1.2} /></span>
+        )}
+        {badges.length > 0 && (
+          <span className="pc__badges">
+            {badges.slice(0, p.isMock ? 3 : 2).map((b) => <span key={b.text} className={`badge ${b.tone ?? ""}`}>{b.text}</span>)}
           </span>
         )}
-        <span className="pc__badges">
-          {discount && <span className="badge badge--accent">-{discount}%</span>}
-          {badges.map((b) => (
-            <span key={b} className={`badge${b === "new" ? " badge--brand" : ""}`}>{BADGE_LABEL[b]}</span>
-          ))}
-          {p.isMock && <span className="badge pc__mock" title="Producto de ejemplo (solo desarrollo)">Demo</span>}
-        </span>
-      </a>
-
-      {/* Selector rápido de talla (hover en desktop / tap en móvil) */}
-      {hasSizes && !soldOut && (
-        <div className="pc__quick" aria-label="Añadir rápido: elige talla">
-          <span className="pc__quick-label">Añadir talla</span>
-          <div className="pc__sizes">
-            {p.sizes.map((s) => (
-              <button
-                key={s}
-                type="button"
-                className="pc__size"
-                disabled={!sizeAvailable(s)}
-                onClick={() => add(s)}
-                aria-label={`Añadir talla ${s}${sizeAvailable(s) ? "" : " (agotada)"}`}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="pc__body">
-        <span className="pc__brand">{p.brand}</span>
-        <h3 className="pc__name">
-          <a href={p.url}>{p.name}</a>
-        </h3>
-
-        {p.rating != null && <Stars rating={p.rating} count={p.reviewCount} />}
-
-        {p.colors.length > 1 && (
-          <div className="pc__colors" role="radiogroup" aria-label="Color">
-            {p.colors.map((c) => (
-              <button
-                key={c.name}
-                type="button"
-                role="radio"
-                aria-checked={c.name === color}
-                aria-label={c.name}
-                title={c.name}
-                className="pc__swatch"
-                style={{ background: c.hex ?? "#ccc" }}
-                onClick={() => setColor(c.name)}
-              />
-            ))}
-          </div>
+      </span>
+      <span className="pc__brand">
+        {p.brand}
+        {p.rating != null && p.reviewCount > 0 && (
+          <span className="pc__rate"><span aria-hidden="true">★</span> {p.rating.toLocaleString("es-ES")}<span className="sr-only"> de 5</span> <small>({p.reviewCount})</small></span>
         )}
-
-        <div className="pc__price">
-          {p.price != null && <span className={`pc__now${discount ? " pc__now--sale" : ""}`}>{formatPrice(p.price)}</span>}
-          {p.compareAtPrice != null && <s className="pc__was">{formatPrice(p.compareAtPrice)}</s>}
-        </div>
-
-        <span className={`pc__stock pc__stock--${p.availability}`}>{AVAILABILITY_LABEL[p.availability]}</span>
-
-        <button
-          type="button"
-          className={`btn btn--sm btn--block ${soldOut ? "btn--outline" : "btn--dark"} pc__cta`}
-          onClick={onPrimary}
-          disabled={soldOut}
-          aria-expanded={hasSizes ? pickingSize : undefined}
-        >
-          {soldOut ? "Sin stock" : hasSizes ? (pickingSize ? "Cerrar" : "Añadir al carrito") : "Añadir al carrito"}
-        </button>
-      </div>
+      </span>
+      <h3 className="pc__name"><a href={href}>{p.name}</a></h3>
+      <p className="pc__price">
+        {price != null && <b className={discount ? "is-sale" : ""}>{varies && <small>Desde </small>}{formatPrice(price)}</b>}
+        {discount && p.compareAtPrice != null && <s><span className="sr-only">Antes </span>{formatPrice(p.compareAtPrice)}</s>}
+      </p>
+      <ul className="pc__sizes" aria-label="Tallas">
+        {shown.length === 0 && <li>{p.sizes.length ? "Sin tallas" : "Talla única"}</li>}
+        {shown.map((s) => {
+          const ok = available.includes(s);
+          return (
+            <li key={s} className={ok ? (chosen.includes(s) ? "on" : "") : "off"}>
+              {s}{!ok && <span className="sr-only"> agotada</span>}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="pc__ship">
+        {ship && <>{ship} · </>}
+        <span className={soldOut ? "is-out" : stock.startsWith("Queda") || stock.startsWith("Sale") ? "is-low" : ""}>{stock}</span>
+      </p>
     </article>
   );
 }
