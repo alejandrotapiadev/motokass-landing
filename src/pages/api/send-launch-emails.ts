@@ -3,7 +3,13 @@ import type { APIRoute } from "astro";
 import supabase from "@/lib/supabase";
 import resend from "@/lib/resend";
 
-export const POST: APIRoute = async () => {
+export const POST: APIRoute = async ({ request }) => {
+  // Escribe a todos los suscriptores: solo se puede lanzar con CRON_SECRET.
+  const secret = import.meta.env.CRON_SECRET ?? "";
+  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
   try {
     // 1️⃣ Obtener emails no notificados
     const { data: subscribers, error: fetchError } = await supabase
