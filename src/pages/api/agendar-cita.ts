@@ -73,7 +73,7 @@ function emailNotificacionTaller(nombre: string, email: string, telefono: string
 
 export const POST: APIRoute = async ({ request }) => {
   // Rate limit: 5 citas por IP cada 10 minutos
-  if (isRateLimited(getClientIp(request), { max: 5, windowMs: 10 * 60 * 1000 })) {
+  if (isRateLimited(`cita:${getClientIp(request)}`, { max: 5, windowMs: 10 * 60 * 1000 })) {
     return new Response(JSON.stringify({ error: "Demasiadas solicitudes. Inténtalo más tarde." }), { status: 429 });
   }
 

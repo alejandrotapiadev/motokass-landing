@@ -17,7 +17,7 @@ describe('isRateLimited', () => {
   it('no mezcla direcciones ni formularios', () => {
     agotar('admin-login:2.2.2.2');
     expect(isRateLimited('admin-login:3.3.3.3', LIMITE)).toBe(false);
-    expect(isRateLimited('2.2.2.2', LIMITE)).toBe(false);
+    expect(isRateLimited('contacto:2.2.2.2', LIMITE)).toBe(false);
   });
 
   it('vuelve a dejar pasar cuando acaba la espera', () => {
