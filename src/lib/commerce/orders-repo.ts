@@ -16,6 +16,14 @@ export class DbError extends Error {
   }
 }
 
+/**
+ * true si la función o tabla todavía no existe en la base de datos: la
+ * migración no se ha aplicado y la web tiene que seguir funcionando sin ella.
+ */
+export function isMissingInDb(e: unknown): boolean {
+  return e instanceof Error && /could not find the (function|table)|does not exist|schema cache/i.test(e.message);
+}
+
 /** Llama a una función SQL con argumentos por nombre. Lanza DbError si falla. */
 export type RpcCaller = (fn: string, args: Record<string, unknown>) => Promise<unknown>;
 
@@ -46,7 +54,21 @@ export interface ShippingAddress {
   country: string;
 }
 
+/** Datos para la factura completa, solo si el cliente la pide. */
+export interface BillingDetails {
+  name: string;
+  taxId: string;
+  line1: string;
+  city: string;
+  postalCode: string;
+  province: string;
+  country: string;
+}
+
+export type PackageType = "sobre" | "caja-m" | "caja-l" | "otra";
+
 export interface OrderItemRecord {
+  id: string;
   productId: string | null;
   variantId: string | null;
   sku: string | null;
@@ -96,12 +118,25 @@ export interface OrderRecord {
   trackingUrl: string | null;
   shippedAt: string | null;
   deliveredAt: string | null;
+  /** Posventa (migración 20261229_posventa_2027). */
+  billing: BillingDetails | null;
+  /** Ventana de entrega prometida al comprar (YYYY-MM-DD). */
+  promisedFrom: string | null;
+  promisedTo: string | null;
+  termsVersion: string | null;
+  analyticsClientId: string | null;
+  checkedAt: string | null;
+  packedAt: string | null;
+  packageType: PackageType | null;
+  internalNote: string | null;
+  /** Tipo de solicitud abierta (solo en el listado del panel). */
+  openReturn: string | null;
   items: OrderItemRecord[];
 }
 
-export type AdminOrderFilter = "to_ship" | "attention" | "shipped" | "done" | "pending" | "all";
+export type AdminOrderFilter = "to_ship" | "attention" | "transit" | "pickup" | "shipped" | "done" | "pending" | "all";
 
-export const ADMIN_ORDER_FILTERS: AdminOrderFilter[] = ["to_ship", "attention", "shipped", "done", "pending", "all"];
+export const ADMIN_ORDER_FILTERS: AdminOrderFilter[] = ["to_ship", "attention", "transit", "pickup", "shipped", "done", "pending", "all"];
 
 export interface FulfillmentUpdate {
   status: FulfillmentStatus;
@@ -129,6 +164,11 @@ export interface NewOrderInput {
   taxRate: number | null;
   pricesIncludeTax: boolean;
   reservationMinutes: number;
+  billing?: BillingDetails | null;
+  promisedFrom?: string | null;
+  promisedTo?: string | null;
+  termsVersion?: string | null;
+  analyticsClientId?: string | null;
 }
 
 export interface NewOrderItem {
@@ -149,6 +189,38 @@ export interface CreatedOrder {
 
 export type EmailKind = "customer" | "store";
 
+export interface OrderEvent {
+  type: string;
+  data: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface SalesFigure {
+  orders: number;
+  total: number;
+}
+
+/** Contadores de la portada del panel. */
+export interface Dashboard {
+  to_prepare: number;
+  in_transit: number;
+  shipped_today: number;
+  ready_pickup: number;
+  pickup_overdue: number;
+  attention: number;
+  pending_payment: number;
+  returns_open: number;
+  withdrawals_open: number;
+  reviews_pending: number;
+  products_live: number;
+  products_draft: number;
+  low_stock: number;
+  alerts_waiting: number;
+  sales_today: SalesFigure;
+  sales_7d: SalesFigure;
+  sales_30d: SalesFigure;
+}
+
 /* ─────────────── Mapeo ─────────────── */
 
 type Json = Record<string, any>;
@@ -165,6 +237,11 @@ function mapAddress(a: Json | null): ShippingAddress | null {
     province: a.province,
     country: a.country,
   };
+}
+
+function mapBilling(b: Json | null): BillingDetails | null {
+  if (!b?.name || !b?.tax_id) return null;
+  return { name: b.name, taxId: b.tax_id, line1: b.line1 ?? "", city: b.city ?? "", postalCode: b.postal_code ?? "", province: b.province ?? "", country: b.country ?? "ES" };
 }
 
 export function mapOrder(o: Json): OrderRecord {
@@ -202,7 +279,18 @@ export function mapOrder(o: Json): OrderRecord {
     trackingUrl: o.tracking_url ?? null,
     shippedAt: o.shipped_at ?? null,
     deliveredAt: o.delivered_at ?? null,
+    billing: mapBilling(o.billing_address),
+    promisedFrom: o.promised_from ?? null,
+    promisedTo: o.promised_to ?? null,
+    termsVersion: o.terms_version ?? null,
+    analyticsClientId: o.analytics_client_id ?? null,
+    checkedAt: o.checked_at ?? null,
+    packedAt: o.packed_at ?? null,
+    packageType: o.package_type ?? null,
+    internalNote: o.internal_note ?? null,
+    openReturn: o.open_return ?? null,
     items: ((o.items ?? []) as Json[]).map((i) => ({
+      id: i.id,
       productId: i.product_id ?? null,
       variantId: i.variant_id ?? null,
       sku: i.sku ?? null,
@@ -222,6 +310,11 @@ export function mapOrder(o: Json): OrderRecord {
 function toDbAddress(a: ShippingAddress | null) {
   if (!a) return null;
   return { line1: a.line1, line2: a.line2 ?? null, city: a.city, postal_code: a.postalCode, province: a.province, country: a.country };
+}
+
+function toDbBilling(b: BillingDetails | null | undefined) {
+  if (!b) return null;
+  return { name: b.name, tax_id: b.taxId, line1: b.line1, city: b.city, postal_code: b.postalCode, province: b.province, country: b.country };
 }
 
 /* ─────────────── Repositorio ─────────────── */
@@ -268,6 +361,11 @@ export function createOrdersRepo(rpc: RpcCaller) {
           tax_rate: order.taxRate,
           prices_include_tax: order.pricesIncludeTax,
           reservation_minutes: order.reservationMinutes,
+          billing_address: toDbBilling(order.billing),
+          promised_from: order.promisedFrom ?? null,
+          promised_to: order.promisedTo ?? null,
+          terms_version: order.termsVersion ?? null,
+          analytics_client_id: order.analyticsClientId ?? null,
         },
         p_items: items.map((i) => ({
           product_id: i.productId,
@@ -349,8 +447,10 @@ export function createOrdersRepo(rpc: RpcCaller) {
 
     /* ── Panel /admin/pedidos ── */
 
-    async listOrdersForAdmin(filter: AdminOrderFilter, limit = 25, offset = 0): Promise<{ total: number; orders: OrderRecord[] }> {
-      const r = (await rpc("admin_list_orders", { p_filter: filter, p_limit: limit, p_offset: offset })) as Json | null;
+    async listOrdersForAdmin(filter: AdminOrderFilter, limit = 25, offset = 0, query = ""): Promise<{ total: number; orders: OrderRecord[] }> {
+      const r = (await rpc("admin_list_orders", {
+        p_filter: filter, p_limit: limit, p_offset: offset, ...(query.trim() ? { p_query: query.trim() } : {}),
+      })) as Json | null;
       return { total: Number(r?.total ?? 0), orders: ((r?.orders ?? []) as Json[]).map(mapOrder) };
     },
 
@@ -364,6 +464,63 @@ export function createOrdersRepo(rpc: RpcCaller) {
       })) as Json;
       if (!r?.ok) return { ok: false, error: r?.error ?? "not_found" };
       return { ok: true, changed: Boolean(r.changed), fulfillmentStatus: r.fulfillment_status, orderNumber: r.order_number };
+    },
+
+    async dashboard(holdDays: number): Promise<Dashboard> {
+      return (await rpc("admin_dashboard", { p_hold_days: holdDays })) as Dashboard;
+    },
+
+    async prepare(orderId: string, step: "checked" | "packed", pack: PackageType | null = null): Promise<boolean> {
+      return Boolean(await rpc("admin_prepare_order", { p_order_id: orderId, p_step: step, p_package: pack }));
+    },
+
+    async setNote(orderId: string, note: string): Promise<boolean> {
+      return Boolean(await rpc("admin_set_order_note", { p_order_id: orderId, p_note: note }));
+    },
+
+    async resolveAttention(orderId: string): Promise<boolean> {
+      return Boolean(await rpc("admin_resolve_attention", { p_order_id: orderId }));
+    },
+
+    /** Marca un pedido para que alguien lo revise en el panel. */
+    async flag(orderId: string, reason: string): Promise<boolean> {
+      return Boolean(await rpc("flag_order", { p_order_id: orderId, p_reason: reason }));
+    },
+
+    async getEvents(orderId: string): Promise<OrderEvent[]> {
+      const data = (await rpc("get_order_events", { p_order_id: orderId })) as Json[] | null;
+      return (data ?? []).map((e) => ({ type: e.type, data: e.data ?? {}, createdAt: e.created_at }));
+    },
+
+    /* ── Cliente: «Mi pedido» ── */
+
+    /** Id del pedido si el número y el email coinciden. */
+    async findForCustomer(orderNumber: string, email: string): Promise<string | null> {
+      return ((await rpc("find_customer_order", { p_number: orderNumber, p_email: email })) as string | null) ?? null;
+    },
+
+    async updateAddress(orderId: string, address: ShippingAddress, phone: string | null): Promise<boolean> {
+      return Boolean(await rpc("update_order_address", { p_order_id: orderId, p_address: toDbAddress(address), p_phone: phone }));
+    },
+
+    /* ── Avisos y tareas diarias ── */
+
+    /** true solo para quien reclama el aviso primero: ese lo envía. */
+    async claimNotice(orderId: string, kind: string): Promise<boolean> {
+      return Boolean(await rpc("claim_order_notice", { p_order_id: orderId, p_kind: kind }));
+    },
+
+    async releaseNotice(orderId: string, kind: string): Promise<void> {
+      await rpc("release_order_notice", { p_order_id: orderId, p_kind: kind });
+    },
+
+    async dueForReview(days: number, limit = 40): Promise<string[]> {
+      return ((await rpc("orders_due_review", { p_days: days, p_limit: limit })) as string[] | null) ?? [];
+    },
+
+    async overduePickups(holdDays: number): Promise<{ id: string; orderNumber: string; customerName: string; customerPhone: string | null; since: string }[]> {
+      const data = (await rpc("orders_overdue_pickup", { p_hold_days: holdDays })) as Json[] | null;
+      return (data ?? []).map((o) => ({ id: o.id, orderNumber: o.order_number, customerName: o.customer_name, customerPhone: o.customer_phone ?? null, since: o.since }));
     },
 
     async logEvent(orderId: string, type: string, data: Record<string, unknown> = {}): Promise<void> {

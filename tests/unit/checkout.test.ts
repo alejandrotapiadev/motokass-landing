@@ -5,7 +5,7 @@ import { NON_PENINSULAR_ES_PREFIXES, STORE_CONFIG, getDeliveryOptions, getStoreT
 import { getCheckoutOptions } from '@/lib/commerce/checkout';
 import { buildCheckoutSessionParams } from '@/lib/commerce/stripe-checkout';
 import { renderCustomerOrderEmail, renderStoreOrderEmail } from '@/lib/commerce/order-emails';
-import type { OrderRecord } from '@/lib/commerce/orders-repo';
+import { makeOrder } from '../helpers/order';
 
 const PID = '11111111-1111-4111-8111-111111111111';
 const VID = '22222222-2222-4222-8222-222222222222';
@@ -221,16 +221,11 @@ describe('sesión de Stripe', () => {
 });
 
 describe('emails de pedido', () => {
-  const order: OrderRecord = {
-    id: 'o1', orderNumber: 'MK-2026-000001', status: 'paid', paymentStatus: 'paid', fulfillmentStatus: 'unfulfilled',
-    accessTokenHash: 'x', customerEmail: 'ana@example.com', customerName: '<script>alert(1)</script>', customerPhone: null,
-    deliveryMethod: 'shipping', shippingAddress: { line1: 'Calle <b>1</b>', city: 'Ávila', postalCode: '05001', province: 'Ávila', country: 'ES' },
-    notes: '<img src=x onerror=alert(1)>', currency: 'eur', subtotal: 100, shippingAmount: 4.95, discountAmount: 0, taxAmount: null,
-    pricesIncludeTax: true, total: 104.95, amountRefunded: 0, stripeCheckoutSessionId: 'cs', stripePaymentIntentId: 'pi', stockReserved: true,
-    reservedUntil: null, requiresAttention: true, attentionReason: 'Importe distinto', paidAt: null, createdAt: '',
-    carrier: null, trackingNumber: null, trackingUrl: null, shippedAt: null, deliveredAt: null,
-    items: [{ productId: null, variantId: null, sku: 'V-M', name: 'Casco', brand: 'Marca', variantName: 'Negro / Talla M', color: 'Negro', size: 'M', imageUrl: null, quantity: 1, unitPrice: 100, subtotal: 100 }],
-  };
+  const order = makeOrder({
+    customerName: '<script>alert(1)</script>', customerPhone: null,
+    shippingAddress: { line1: 'Calle <b>1</b>', city: 'Ávila', postalCode: '05001', province: 'Ávila', country: 'ES' },
+    notes: '<img src=x onerror=alert(1)>', requiresAttention: true, attentionReason: 'Importe distinto',
+  });
 
   it('escapa los datos del cliente (XSS) e incluye los importes', () => {
     const c = renderCustomerOrderEmail(order);

@@ -167,6 +167,8 @@ describe("productos: peso y medidas de envío", () => {
 
 describe("citas: motivo «prueba»", () => {
   it("sustituye un CHECK antiguo de motivo por uno que admite «prueba» (y es idempotente)", async () => {
+    // Réplica de la tabla creada a mano en el proyecto real, antes de existir la migración base.
+    await db.exec("DROP TABLE citas");
     await db.exec(`CREATE TABLE citas (id SERIAL PRIMARY KEY, motivo TEXT NOT NULL CHECK (motivo IN ('mantenimiento','revision')))`);
     await db.exec("INSERT INTO citas (motivo) VALUES ('revision')");
     const sql = readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261210_venta_online.sql"), "utf8");

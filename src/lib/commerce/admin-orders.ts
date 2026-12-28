@@ -3,11 +3,13 @@
  * Las transiciones reflejan orders_guard() y admin_update_order_fulfillment()
  * en supabase/migrations; la base de datos tiene la última palabra.
  */
-import type { AdminOrderFilter, FulfillmentResult, FulfillmentStatus, OrderRecord } from "./orders-repo";
+import { ADMIN_ORDER_FILTERS, type AdminOrderFilter, type FulfillmentResult, type FulfillmentStatus, type OrderRecord } from "./orders-repo";
 
 export const FILTER_LABELS: Record<AdminOrderFilter, string> = {
   to_ship: "Por preparar",
   attention: "Revisar",
+  transit: "En camino",
+  pickup: "Para recoger",
   shipped: "Enviados / para recoger",
   done: "Entregados",
   pending: "Pendientes de pago",
@@ -59,6 +61,5 @@ export function nextFulfillmentSteps(o: Pick<OrderRecord, "status" | "paymentSta
 }
 
 export function parseFilter(value: string | null): AdminOrderFilter {
-  const all: AdminOrderFilter[] = ["to_ship", "attention", "shipped", "done", "pending", "all"];
-  return all.includes(value as AdminOrderFilter) ? (value as AdminOrderFilter) : "to_ship";
+  return ADMIN_ORDER_FILTERS.includes(value as AdminOrderFilter) ? (value as AdminOrderFilter) : "to_ship";
 }

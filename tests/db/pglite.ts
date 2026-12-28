@@ -26,9 +26,17 @@ export function pgliteRpc(db: PGlite, role = "service_role"): RpcCaller {
   };
 }
 
-const MIGRATIONS = ["20260928_equipment.sql", "20260929_orders.sql", "20261210_venta_online.sql"];
+const MIGRATIONS = [
+  "20260101_base.sql",
+  "20260527_blog_posts.sql",
+  "20260928_equipment.sql",
+  "20260929_orders.sql",
+  "20261210_venta_online.sql",
+  "20261228_catalogo_2027.sql",
+  "20261229_posventa_2027.sql",
+];
 
-export async function createTestDb(): Promise<PGlite> {
+async function migrate(): Promise<PGlite> {
   const db = new PGlite();
   // Réplica mínima de los roles y permisos por defecto de Supabase
   await db.exec(`
@@ -44,6 +52,13 @@ export async function createTestDb(): Promise<PGlite> {
     await db.exec(readFileSync(path.resolve(__dirname, "../../supabase/migrations", file), "utf8"));
   }
   return db;
+}
+
+/** Se migra una vez por fichero de tests y cada test recibe su propia copia. */
+let template: Promise<PGlite> | null = null;
+export async function createTestDb(): Promise<PGlite> {
+  template ??= migrate();
+  return (await (await template).clone()) as PGlite;
 }
 
 export async function asRole<T>(db: PGlite, role: string, fn: () => Promise<T>): Promise<T> {
