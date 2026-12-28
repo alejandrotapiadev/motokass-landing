@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { addLine, computeTotals, lineIdFor, removeLine, setLineQuantity, type CartState, type NewLine } from '@/lib/commerce/cart';
-import { STORE_CONFIG, getStoreTrustPoints, type StoreConfig } from '@/lib/commerce/store-config';
+import { STORE_CONFIG, getAnnouncements, type StoreConfig } from '@/lib/commerce/store-config';
 import { buildOrderMessage } from '@/lib/commerce/checkout';
 
 const empty: CartState = { lines: [], promoCode: null, updatedAt: 0 };
@@ -75,17 +75,9 @@ describe('computeTotals', () => {
 });
 
 describe('store-config: no afirma políticas no configuradas', () => {
-  it('por defecto no muestra pago seguro, envíos, devoluciones ni recogida', () => {
-    const keys = getStoreTrustPoints(BASE).map((p) => p.key);
-    expect(keys).not.toContain('payment');
-    expect(keys).not.toContain('shipping');
-    expect(keys).not.toContain('returns');
-    expect(keys).not.toContain('pickup');
-    expect(keys).toContain('store');
-  });
-
-  it('con el pago apagado no promete «Pago seguro» aunque haya envíos configurados', () => {
-    expect(getStoreTrustPoints().map((p) => p.key)).not.toContain('payment');
+  it('sin configurar no anuncia envíos, devoluciones ni recogida', () => {
+    expect(getAnnouncements(BASE)).toEqual([]);
+    expect(getAnnouncements().map((a) => a.text)).toContain('Envío gratis desde 99 € en Península');
   });
 });
 

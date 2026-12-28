@@ -131,8 +131,6 @@ export interface StoreConfig {
   pickup: PickupConfig;
   cutoff: CutoffConfig;
   promoCodesEnabled: boolean;
-  /** Guía de tallas genérica (por marca se añadirá en el producto). */
-  sizeGuideAvailable: boolean;
   maxQuantityPerLine: number;
   tax: TaxConfig;
   /** Minutos que se reserva el stock mientras el cliente paga (Stripe exige ≥ 30). */
@@ -185,7 +183,6 @@ export const STORE_CONFIG: StoreConfig = {
   pickup: { readyBusinessDays: 1, holdDays: 10 },
   cutoff: { monThu: "13:00", fri: "12:00" },
   promoCodesEnabled: false,
-  sizeGuideAvailable: false,
   maxQuantityPerLine: 10,
   tax: { pricesIncludeTax: true, rate: 0.21 },
   checkoutReservationMinutes: 30,
@@ -242,52 +239,6 @@ export function isOnlineCheckoutConfigured(config: StoreConfig = STORE_CONFIG): 
     getDeliveryOptions(config).length > 0 &&
     config.checkoutReservationMinutes >= 30
   );
-}
-
-/**
- * Argumentos de confianza que SÍ son verdaderos hoy (verificados en la web
- * actual) + los condicionales que se activan al configurar la tienda.
- */
-export interface TrustPoint {
-  key: string;
-  title: string;
-  text: string;
-  icon: string;
-}
-
-export function getStoreTrustPoints(config: StoreConfig = STORE_CONFIG): TrustPoint[] {
-  const points: TrustPoint[] = [];
-  if (isOnlineCheckoutConfigured(config)) {
-    points.push({ key: "payment", title: "Pago seguro", text: config.paymentMethods.join(" · ") || "Pasarela segura", icon: "lock" });
-  }
-  if (config.shipping) {
-    points.push({
-      key: "shipping",
-      title: "Envíos",
-      text: config.shipping.freeFrom != null
-        ? `Gratis desde ${config.shipping.freeFrom} € · ${config.shipping.deliveryTime}`
-        : config.shipping.deliveryTime,
-      icon: "truck",
-    });
-  }
-  if (config.returns) {
-    points.push({
-      key: "returns",
-      title: `${config.returns.days} días para cambiarlo`,
-      text: config.returns.firstSizeChangeFree ? "El primer cambio de talla es gratis" : "Cambios y devoluciones",
-      icon: "return",
-    });
-  }
-  if (config.pickupInStore) {
-    points.push({ key: "pickup", title: "Recógelo en Ávila", text: "Gratis, te avisamos por email", icon: "store" });
-  } else {
-    points.push({ key: "store", title: "Tienda física", text: "Ven a verlo en Ávila", icon: "store" });
-  }
-  points.push(
-    { key: "whatsapp", title: "Te ayudamos con la talla", text: "Por WhatsApp, de tú a tú", icon: "whatsapp" },
-    { key: "workshop", title: "Taller propio", text: "Servicio postventa", icon: "wrench" },
-  );
-  return points;
 }
 
 /** Mensajes cortos de la barra superior y de las garantías de la portada. */

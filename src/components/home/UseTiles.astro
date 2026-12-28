@@ -1,0 +1,50 @@
+---
+/** «¿Por dónde ruedas?»: el cliente entra por su terreno y no por el catálogo. */
+import { Image } from "astro:assets";
+import enduro from "../../assets/img/backgrounds/tienda.png";
+import carretera from "../../assets/img/home/uso-carretera.webp";
+import primera from "../../assets/img/backgrounds/tienda2.png";
+import { getUse, useUrl } from "../../lib/catalog/equipment-uses";
+
+const tiles = [
+  { use: getUse("enduro")!, img: enduro },
+  { use: getUse("trail-carretera")!, img: carretera },
+  { use: getUse("primera-moto")!, img: primera },
+];
+---
+
+<section class="section" aria-labelledby="uses-title">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">Empieza por aquí</span>
+        <h2 id="uses-title">¿Por dónde ruedas?</h2>
+      </div>
+    </div>
+    <ul class="ut">
+      {tiles.map(({ use, img }) => (
+        <li>
+          <a href={useUrl(use.slug)}>
+            <Image src={img} alt="" widths={[480, 828]} sizes="(max-width: 900px) 100vw, 33vw" loading="lazy" />
+            <span><strong>{use.name}</strong><em>{use.tagline}</em></span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+.ut { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.ut a { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: var(--radius); overflow: hidden; background: var(--ink); color: #fff; }
+.ut :global(img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s var(--ease); }
+.ut a:hover :global(img) { transform: scale(1.04); }
+.ut a::after { content: ""; position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(14, 15, 18, .86)); }
+.ut span { position: absolute; z-index: 1; left: 1.25rem; right: 1.25rem; bottom: 1.1rem; display: grid; gap: .2rem; }
+.ut strong { font-family: var(--font-display); font-size: 1.9rem; line-height: 1; text-transform: uppercase; }
+.ut em { font-style: normal; font-size: .9rem; color: #E4E5E8; }
+@media (max-width: 900px) {
+  .ut { grid-template-columns: minmax(0, 1fr); }
+  .ut a { aspect-ratio: 16 / 9; }
+}
+</style>

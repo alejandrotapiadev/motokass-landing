@@ -1,7 +1,7 @@
 ---
 import Icon from "./ui/Icon.astro";
 import { categoryUrl, getActiveCategories } from "../lib/catalog/equipment-categories";
-import { STORE_CONFIG } from "../lib/commerce/store-config";
+import { STORE_CONFIG, isOnlineCheckoutConfigured } from "../lib/commerce/store-config";
 import { SITE, BLOG_ENABLED } from "../lib/site";
 
 interface Props {
@@ -26,7 +26,6 @@ const columns: { title: string; links: { label: string; href: string; hot?: bool
     links: [
       { label: "Motos Rieju", href: "/catalogo?marca=Rieju" },
       { label: "Motos Sherco", href: "/catalogo?marca=Sherco" },
-      { label: "Reservar prueba", href: "/cita-previa?motivo=prueba" },
       { label: "Servicios del taller", href: "/taller" },
       { label: "Pedir cita", href: "/cita-previa" },
     ],
@@ -98,7 +97,7 @@ const columns: { title: string; links: { label: string; href: string; hot?: bool
       <a href="/condiciones-venta">Condiciones de venta</a>
       <a href="/privacidad">Privacidad</a>
       <a href="/cookies">Cookies</a>
-      <span class="footer__pay">{STORE_CONFIG.paymentMethods.join(" · ")}</span>
+      {isOnlineCheckoutConfigured() && <span class="footer__pay">{STORE_CONFIG.paymentMethods.join(" · ")}</span>}
     </div>
   </footer>
 )}

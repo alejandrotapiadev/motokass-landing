@@ -2,10 +2,15 @@
  * Acciones de carrito de alto nivel (cliente): actualizan el store,
  * disparan analytics y muestran la confirmación.
  */
-import { cart, type CartLine } from "./cart";
+import { cart, lineIdFor, type CartLine } from "./cart";
 import { track } from "../analytics";
 import type { EquipmentProduct } from "../catalog/types";
 import { findVariant, variantStock } from "../catalog/equipment-mapper";
+
+export interface CartAdded {
+  lineId: string;
+  productId: string;
+}
 
 export function addToCart(product: EquipmentProduct, opts: { color: string | null; size: string | null; quantity?: number }) {
   const { color, size, quantity = 1 } = opts;
@@ -27,6 +32,7 @@ export function addToCart(product: EquipmentProduct, opts: { color: string | nul
     compareAtPrice: product.compareAtPrice,
     quantity,
     maxQuantity: product.variants.length ? variantStock(product, color, size) : product.stock || null,
+    leadDays: product.supplierLeadDays,
   });
 
   track("add_to_cart", {
@@ -40,11 +46,8 @@ export function addToCart(product: EquipmentProduct, opts: { color: string | nul
     currency: "EUR",
   });
 
-  window.dispatchEvent(
-    new CustomEvent("mk:cart-added", {
-      detail: { name: product.name, variant: [color, size && `Talla ${size}`].filter(Boolean).join(" · "), image: product.images[0] ?? null },
-    }),
-  );
+  // Lo escucha el mini-carrito
+  window.dispatchEvent(new CustomEvent<CartAdded>("mk:cart-added", { detail: { lineId: lineIdFor(product.id, color, size), productId: product.id } }));
 }
 
 export function removeFromCart(line: CartLine) {

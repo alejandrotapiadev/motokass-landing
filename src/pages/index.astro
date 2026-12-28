@@ -1,68 +1,35 @@
 ---
 import MainLayout from "../layouts/MainLayout.astro";
 import Hero from "../components/home/Hero.astro";
-import TrustBar from "../components/home/TrustBar.astro";
+import Guarantees from "../components/home/Guarantees.astro";
+import UseTiles from "../components/home/UseTiles.astro";
+import BestSellers from "../components/home/BestSellers.astro";
+import GlovesCampaign from "../components/home/GlovesCampaign.astro";
 import EquipmentCategories from "../components/home/EquipmentCategories.astro";
-import FeaturedEquipment from "../components/home/FeaturedEquipment.astro";
 import FeaturedMotorcycles from "../components/home/FeaturedMotorcycles.astro";
-import MotoSegments from "../components/home/MotoSegments.astro";
-import OffersTabs from "../components/offers/OffersTabs.astro";
-import FinanceTestRide from "../components/home/FinanceTestRide.astro";
-import WhyMotokass from "../components/home/WhyMotokass.astro";
 import WorkshopTeaser from "../components/home/WorkshopTeaser.astro";
 import Reviews from "../components/home/Reviews.astro";
-import Location from "../components/home/Location.astro";
+import StoreVisit from "../components/home/StoreVisit.astro";
 import BlogTeaser from "../components/home/BlogTeaser.astro";
-import Icon from "../components/ui/Icon.astro";
 import { BLOG_ENABLED } from "../lib/site";
+import { LISTING_CACHE } from "../lib/http";
+
+Astro.response.headers.set("Cache-Control", LISTING_CACHE);
 ---
 
 <MainLayout
-  title="MOTOKASS | Motos Rieju y Sherco, equipamiento y taller en Ávila"
-  description="Concesionario oficial Rieju y Sherco en Ávila: más de 60 motos, financiación, prueba de moto, equipamiento para motoristas y taller propio."
+  title="MOTOKASS | Equipamiento de moto, motos Rieju y Sherco y taller en Ávila"
+  description="Cascos, botas, guantes y ropa de moto con envío a Península o recogida gratis en Ávila. Concesionario oficial Rieju y Sherco, con taller propio."
 >
-  <div class="home-fold">
-    <Hero />
-    <TrustBar />
-  </div>
+  <Hero />
+  <Guarantees />
+  <UseTiles />
+  <BestSellers />
+  <GlovesCampaign />
   <EquipmentCategories />
-  <FeaturedEquipment />
   <FeaturedMotorcycles />
-  {/* Encuentra tu moto: oculta temporalmente (también su botón en el Hero) */}
-  {false && <MotoSegments />}
-
-  <section class="section" aria-labelledby="offers-title">
-    <div class="container">
-      <div class="section-head">
-        <div>
-          <span class="eyebrow">Promociones</span>
-          <h2 id="offers-title">Ofertas MOTOKASS</h2>
-        </div>
-        <a href="/ofertas" class="link-arrow">Todas las ofertas <Icon name="arrow-right" size={14} /></a>
-      </div>
-      <OffersTabs id="home-offers" limit={4} />
-    </div>
-  </section>
-
-  {/* Financiación y prueba de moto: oculta temporalmente */}
-  {false && <FinanceTestRide />}
-  <WhyMotokass />
   <WorkshopTeaser />
   <Reviews />
-  <Location />
+  <StoreVisit />
   {BLOG_ENABLED && <BlogTeaser />}
 </MainLayout>
-
-<style>
-/* Escritorio: hero + barra de confianza llenan justo la primera pantalla, con
-   section.trust apoyada en el borde inferior del viewport. El hero absorbe el
-   espacio sobrante; si el contenido no cabe, la página crece (sin recortes). */
-@media (min-width: 901px) {
-  .home-fold { display: flex; flex-direction: column; min-height: calc(100svh - var(--header-h)); }
-  .home-fold :global(.hero) { flex: 1 0 auto; min-height: 0; }
-}
-/* Portátiles bajos: menos aire en el hero para que la barra siga entrando */
-@media (min-width: 901px) and (max-height: 760px) {
-  .home-fold :global(.hero__copy) { padding: 1.5rem 0; }
-}
-</style>

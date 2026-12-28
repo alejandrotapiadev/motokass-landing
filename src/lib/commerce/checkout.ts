@@ -43,8 +43,8 @@ export function buildOrderMessage(cart: CartState, totals: CartTotals): string {
 export function whatsappOrderProvider(whatsappNumber: string): CheckoutProvider {
   return {
     id: "whatsapp-order",
-    ctaLabel: "Continuar con la compra",
-    note: "Te llevamos a WhatsApp con tu pedido para confirmar disponibilidad y forma de pago con la tienda.",
+    ctaLabel: "Pedir por WhatsApp",
+    note: "Se abre WhatsApp con tu pedido ya escrito. La tienda te confirma que lo tiene y cómo pagarlo.",
     async begin(cart, totals) {
       const text = encodeURIComponent(buildOrderMessage(cart, totals));
       return { kind: "redirect", url: `https://wa.me/${whatsappNumber}?text=${text}`, newTab: true };
@@ -56,7 +56,7 @@ export function onlineCheckoutProvider(): CheckoutProvider {
   return {
     id: "online",
     ctaLabel: "Tramitar pedido",
-    note: "Revisarás tus datos y el total antes de pagar de forma segura con Stripe.",
+    note: "IVA incluido. Ves el total antes de pagar.",
     async begin() {
       return { kind: "redirect", url: "/checkout" };
     },

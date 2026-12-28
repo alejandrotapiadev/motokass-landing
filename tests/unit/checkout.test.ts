@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkoutItemSchema, checkoutRequestSchema, fieldErrors } from '@/lib/commerce/checkout-schema';
 import { computeCheckoutTotals, mergeItems, priceItems, shippingCentsFor, type CatalogProductRow } from '@/lib/commerce/pricing';
-import { NON_PENINSULAR_ES_PREFIXES, STORE_CONFIG, getDeliveryOptions, getStoreTrustPoints, isOnlineCheckoutConfigured, isPostalCodeServed, type StoreConfig } from '@/lib/commerce/store-config';
+import { NON_PENINSULAR_ES_PREFIXES, STORE_CONFIG, getDeliveryOptions, isOnlineCheckoutConfigured, isPostalCodeServed, type StoreConfig } from '@/lib/commerce/store-config';
 import { getCheckoutOptions } from '@/lib/commerce/checkout';
 import { buildCheckoutSessionParams } from '@/lib/commerce/stripe-checkout';
 import { renderCustomerOrderEmail, renderStoreOrderEmail } from '@/lib/commerce/order-emails';
@@ -150,12 +150,6 @@ describe('configuración de la tienda', () => {
   it('no ofrece métodos de entrega no configurados', () => {
     expect(getDeliveryOptions(BASE)).toEqual([]);
     expect(getDeliveryOptions(LIVE).map((o) => o.id)).toEqual(['shipping']);
-  });
-
-  it('«Pago seguro» solo aparece con el pago online operativo', () => {
-    expect(getStoreTrustPoints(STORE_CONFIG).map((p) => p.key)).not.toContain('payment');
-    expect(getStoreTrustPoints(BASE).map((p) => p.key)).not.toContain('payment');
-    expect(getStoreTrustPoints(LIVE).map((p) => p.key)).toContain('payment');
   });
 });
 

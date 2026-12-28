@@ -12,9 +12,10 @@ import Header from "../components/Header.astro";
 import CookieBanner from "../components/CookieBanner.astro";
 import HelpButton from "../components/help/HelpButton";
 import BottomNav from "../components/BottomNav.astro";
-import CartToast from "../components/commerce/CartToast";
+import MiniCart from "../components/commerce/MiniCart";
 import ConsentedAnalytics from "../components/ConsentedAnalytics";
 import { SITE, absoluteUrl, getWhatsappNumber } from "../lib/site";
+import { isOnlineCheckoutReady } from "../lib/commerce/readiness";
 
 interface Props {
   title?: string;
@@ -116,7 +117,7 @@ const business = {
       <>
         <BottomNav />
         <HelpButton client:idle whatsappNumber={getWhatsappNumber()} phone={SITE.phone} phoneDisplay={SITE.phoneDisplay} schedule={SITE.scheduleShort} />
-        <CartToast client:idle />
+        <MiniCart client:idle onlineReady={isOnlineCheckoutReady()} />
       </>
     )}
     <CookieBanner />

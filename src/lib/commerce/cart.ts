@@ -25,6 +25,8 @@ export interface CartLine {
   quantity: number;
   /** Stock máximo conocido al añadir (null = sin límite conocido). */
   maxQuantity: number | null;
+  /** Días laborables que tarda la marca en servirlo; null = está en la tienda. */
+  leadDays?: number | null;
 }
 
 export interface CartState {
@@ -79,6 +81,23 @@ export function setLineQuantity(state: CartState, lineId: string, quantity: numb
     lines: state.lines.map((l) =>
       l.lineId === lineId ? { ...l, quantity: Math.min(quantity, l.maxQuantity ?? Infinity, config.maxQuantityPerLine) } : l,
     ),
+    updatedAt: Date.now(),
+  };
+}
+
+export type LineVariant = Pick<CartLine, "color" | "size" | "sku" | "unitPrice" | "maxQuantity">;
+
+/** Cambia la talla de una línea; si esa talla ya estaba en el carrito, las junta. */
+export function changeVariant(state: CartState, lineId: string, variant: LineVariant, config: StoreConfig = STORE_CONFIG): CartState {
+  const line = state.lines.find((l) => l.lineId === lineId);
+  if (!line) return state;
+  const nextId = lineIdFor(line.productId, variant.color, variant.size);
+  if (nextId === lineId) return state;
+  const twin = state.lines.find((l) => l.lineId === nextId);
+  const quantity = Math.min((twin?.quantity ?? 0) + line.quantity, variant.maxQuantity ?? Infinity, config.maxQuantityPerLine);
+  return {
+    ...state,
+    lines: state.lines.filter((l) => l.lineId !== nextId).map((l) => (l.lineId === lineId ? { ...l, ...variant, lineId: nextId, quantity } : l)),
     updatedAt: Date.now(),
   };
 }
@@ -193,6 +212,15 @@ export const cart = {
   remove(lineId: string) {
     hydrate();
     commit(removeLine(state, lineId));
+  },
+  changeVariant(lineId: string, variant: LineVariant) {
+    hydrate();
+    commit(changeVariant(state, lineId, variant));
+  },
+  /** Sustituye las líneas (precios y stock recién leídos, deshacer un borrado). */
+  replaceLines(lines: CartLine[]) {
+    hydrate();
+    commit({ ...state, lines, updatedAt: Date.now() });
   },
   setPromoCode(code: string | null) {
     hydrate();

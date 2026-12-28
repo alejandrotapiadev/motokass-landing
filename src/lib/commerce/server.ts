@@ -4,21 +4,14 @@
  * estas variables no llevan prefijo PUBLIC_.
  */
 import Stripe from "stripe";
-import { STORE_CONFIG, isOnlineCheckoutConfigured } from "./store-config";
 import { createOrdersRepo, supabaseRpc, type OrdersRepo } from "./orders-repo";
 import { stripeGateway, type PaymentGateway } from "./stripe-checkout";
 import { sendOrderEmails, type EmailSender } from "./order-emails";
 import type { WebhookDeps } from "./stripe-webhook";
 
-const env = import.meta.env;
+export { isOnlineCheckoutReady } from "./readiness";
 
-/** El pago online funciona solo con configuración comercial + claves + BD. */
-export function isOnlineCheckoutReady(): boolean {
-  return (
-    isOnlineCheckoutConfigured(STORE_CONFIG) &&
-    Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)
-  );
-}
+const env = import.meta.env;
 
 let stripe: Stripe | null = null;
 function getStripe(): Stripe {

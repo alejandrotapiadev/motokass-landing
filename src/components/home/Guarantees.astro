@@ -1,0 +1,48 @@
+---
+/** Cuatro garantías con datos: lo que cuesta, lo que tarda y qué pasa si no vale. */
+import Icon from "../ui/Icon.astro";
+import { STORE_CONFIG } from "../../lib/commerce/store-config";
+
+const { shipping, returns, pickupInStore } = STORE_CONFIG;
+const items = [
+  shipping && {
+    icon: "truck",
+    title: shipping.freeFrom != null ? `Envío gratis desde ${shipping.freeFrom} €` : "Envío a domicilio",
+    text: `${shipping.zones}, en ${shipping.deliveryTime}`,
+  },
+  pickupInStore && { icon: "store", title: "Recógelo en Ávila", text: "Gratis, te avisamos por email" },
+  returns && { icon: "return", title: `${returns.days} días para cambiarlo`, text: "¿No es tu talla? Te la cambiamos" },
+  { icon: "whatsapp", title: "Te ayudamos con la talla", text: "Por WhatsApp, de tú a tú" },
+].filter((x) => !!x);
+---
+
+<section class="gu" aria-label="Envío, recogida, cambios y ayuda">
+  <ul class="container">
+    {items.map((i) => (
+      <li>
+        <Icon name={i.icon} size={28} strokeWidth={1.5} />
+        <div><strong>{i.title}</strong><span>{i.text}</span></div>
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+.gu { background: var(--graphite); color: #fff; }
+.gu ul { list-style: none; margin: 0 auto; padding-top: 0; padding-bottom: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; }
+.gu li { display: flex; gap: .9rem; align-items: center; padding: 1.35rem .75rem; }
+.gu li + li { border-left: 1px solid var(--line-dark); padding-left: 1.5rem; }
+.gu :global(svg) { color: #9DB6E2; flex: none; }
+.gu strong { display: block; font-size: .95rem; }
+.gu span { font-size: .82rem; color: var(--text-inv-2); }
+@media (max-width: 900px) {
+  .gu ul { grid-template-columns: 1fr 1fr; grid-auto-flow: row; }
+  .gu li { padding: .95rem .5rem; gap: .6rem; }
+  .gu li + li { padding-left: .5rem; }
+  .gu li:nth-child(even) { padding-left: .9rem; }
+  .gu li:nth-child(3) { border-left: 0; }
+  .gu li:nth-child(n + 3) { border-top: 1px solid var(--line-dark); }
+  .gu strong { font-size: .82rem; line-height: 1.25; }
+  .gu span { font-size: .74rem; }
+}
+</style>

@@ -66,10 +66,12 @@ export default function EquipmentListing({ products, baseUrl, categorySlug = nul
   // Con una categoría delante, los tipos y tallas son los suyos y no los de toda la página
   const current = categorySlug ?? filters.category;
   const scope = useMemo(() => (mixed && filters.category ? products.filter((p) => p.category === filters.category) : products), [products, mixed, filters.category]);
-  const facets = useMemo(
-    () => computeFacets(scope, { types: current ? getCategory(current)?.types : [] }),
-    [scope, current],
-  );
+  // Los filtros cuentan solo lo que se enseña: sin lo agotado mientras esté oculto
+  const facets = useMemo(() => {
+    const shown = filters.includeSoldOut ? scope : scope.filter((p) => p.availability !== "out_of_stock");
+    return { ...computeFacets(shown, { types: current ? getCategory(current)?.types : [] }), hasSoldOut: shown.length < scope.length || scope.some((p) => p.availability === "out_of_stock") };
+  }, [scope, current, filters.includeSoldOut]);
+  const typeLabel = (v: string) => (current ? getCategory(current)?.types.find((t) => t.value === v)?.label : null) ?? v;
   const mixedCategories = useMemo(() => categories.filter((c) => products.some((p) => p.category === c.slug)), [categories, products]);
 
   const visible = useMemo(() => sortProducts(applyFilters(products, filters), sort), [products, filters, sort]);
@@ -143,7 +145,7 @@ export default function EquipmentListing({ products, baseUrl, categorySlug = nul
     ...(filters.pickupOnly && pickupLabel ? [{ label: "Para recoger", remove: () => change({ pickupOnly: false }) }] : []),
     ...(Object.entries(filters.sizes) as [SizeGroup, string[]][]).flatMap(([g, list]) =>
       list.map((s) => ({ label: g === "bota" ? `Bota ${s}` : g === "pantalon" ? `Pantalón ${s}` : `Talla ${s}`, remove: () => toggleSize(g, s) }))),
-    ...filters.types.map((v) => ({ label: facets.types.find((t) => t.value === v)?.label ?? v, remove: () => toggle("types", v) })),
+    ...filters.types.map((v) => ({ label: typeLabel(v), remove: () => toggle("types", v) })),
     ...filters.brands.map((v) => ({ label: v, remove: () => toggle("brands", v) })),
     ...filters.audience.map((v) => ({ label: facets.audiences.find((a) => a.value === v)?.label ?? v, remove: () => change({ audience: flip(filters.audience, v) }) })),
     ...filters.colors.map((v) => ({ label: v, remove: () => toggle("colors", v) })),

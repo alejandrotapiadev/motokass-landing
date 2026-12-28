@@ -1,0 +1,39 @@
+---
+/** El orden lo elige la tienda; con ventas reales, manda lo que más se vende. */
+import Icon from "../ui/Icon.astro";
+import ProductGrid from "../commerce/ProductGrid";
+import { getBestSellers } from "../../lib/catalog/equipment";
+import { toListItem } from "../../lib/catalog/equipment-mapper";
+import { whatsappUrl } from "../../lib/site";
+
+const { products, source } = await getBestSellers(4);
+---
+
+<section class="section section--alt" aria-labelledby="best-title">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">Selección de la tienda</span>
+        <h2 id="best-title">{products.length ? "Lo que más sale" : "Equipamiento"}</h2>
+      </div>
+      {products.length > 0 && <a href="/equipamiento" class="link-arrow">Ver todo el equipamiento <Icon name="arrow-right" size={14} /></a>}
+    </div>
+    {source === "mock" && <p class="dev-mock-banner">Datos de demostración: no son productos reales</p>}
+    {products.length > 0 ? (
+      <ProductGrid products={products.map(toListItem)} />
+    ) : (
+      <div class="empty-state">
+        <strong>Estamos subiendo el equipamiento a la web.</strong>
+        Mientras tanto, dinos qué buscas y te contamos qué hay en la tienda, en qué tallas y a qué precio.
+        <p>
+          <a href={whatsappUrl("Hola, busco equipamiento: ")} class="btn btn--dark" target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="home_equipment_empty"><Icon name="whatsapp" size={18} /> Preguntar por WhatsApp</a>
+        </p>
+      </div>
+    )}
+  </div>
+</section>
+
+<style>
+.empty-state { background: #fff; }
+.empty-state p { margin: 1.25rem 0 0; }
+</style>

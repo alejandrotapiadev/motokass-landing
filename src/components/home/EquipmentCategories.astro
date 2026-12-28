@@ -72,7 +72,7 @@ const categories = getActiveCategories();
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+  grid-template-columns: 1.35fr repeat(4, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(220px, 1fr));
   gap: 1rem;
 }
@@ -116,15 +116,15 @@ const categories = getActiveCategories();
 .eq-tile__label {
   position: absolute;
   z-index: 1;
-  left: 1.25rem;
-  right: 1.25rem;
-  bottom: 1.25rem;
+  left: 1.1rem;
+  right: 1rem;
+  bottom: 1.1rem;
   display: grid;
   gap: .6rem;
 }
 .eq-tile__label strong {
   font-family: var(--font-display);
-  font-size: clamp(2rem, 3.2vw, 2.8rem);
+  font-size: clamp(1.55rem, 2.2vw, 2.2rem);
   font-weight: 800;
   text-transform: uppercase;
   line-height: .9;
@@ -135,11 +135,12 @@ const categories = getActiveCategories();
   align-items: center;
   gap: .4rem;
   justify-self: start;
-  font-size: .75rem;
+  font-size: .7rem;
   font-weight: 800;
-  letter-spacing: .12em;
+  letter-spacing: .07em;
   text-transform: uppercase;
-  padding: .6rem .9rem;
+  white-space: nowrap;
+  padding: .6rem .75rem;
   background: #fff;
   color: var(--ink);
   border-radius: 2px;
@@ -148,7 +149,7 @@ const categories = getActiveCategories();
 .eq-tile a:hover .eq-tile__btn { background: var(--accent); color: #fff; }
 
 @media (max-width: 900px) {
-  .eq-grid { grid-template-columns: 1fr 1fr; grid-template-rows: none; }
+  .eq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
   .eq-tile--lead { grid-column: span 2; grid-row: auto; }
   .eq-tile--lead a { min-height: 320px; }
   .eq-tile a { min-height: 180px; aspect-ratio: auto; }
