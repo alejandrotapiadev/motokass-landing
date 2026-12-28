@@ -33,6 +33,11 @@ export function isRateLimited(ip: string, opts: RateLimitOptions): boolean {
   return false;
 }
 
+/** Olvida los intentos de una clave, p. ej. tras un acceso correcto. */
+export function resetRateLimit(ip: string): void {
+  store.delete(ip);
+}
+
 /** Extrae la IP real teniendo en cuenta los headers de Vercel/proxies */
 export function getClientIp(request: Request): string {
   return (

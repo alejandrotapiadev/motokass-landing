@@ -1,28 +1,40 @@
 ---
 import { generarTokenAdmin, esTokenValido } from "../../lib/adminSession";
+import { isRateLimited, resetRateLimit, getClientIp } from "../../lib/rateLimit";
+
+let error = "";
 
 if (Astro.request.method === "POST") {
-  const data = await Astro.request.formData();
-  const password = data.get("password")?.toString();
+  // 5 intentos por IP cada 15 minutos. El prefijo evita compartir contador con
+  // los formularios públicos, que usan la IP sola.
+  const intentos = `admin-login:${getClientIp(Astro.request)}`;
 
-  if (password && password === import.meta.env.ADMIN_PASSWORD) {
-    const token = await generarTokenAdmin();
-    Astro.cookies.set("admin_session", token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      maxAge: 60 * 60 * 8,
-      path: "/admin",
-    });
-    return Astro.redirect("/admin/citas");
+  if (isRateLimited(intentos, { max: 5, windowMs: 15 * 60 * 1000 })) {
+    Astro.response.status = 429;
+    error = "Demasiados intentos. Espera 15 minutos y vuelve a probar.";
+  } else {
+    const data = await Astro.request.formData();
+    const password = data.get("password")?.toString();
+
+    if (password && password === import.meta.env.ADMIN_PASSWORD) {
+      resetRateLimit(intentos);
+      const token = await generarTokenAdmin();
+      Astro.cookies.set("admin_session", token, {
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax",
+        maxAge: 60 * 60 * 8,
+        path: "/admin",
+      });
+      return Astro.redirect("/admin/citas");
+    }
+    error = "Contraseña incorrecta. Inténtalo de nuevo.";
   }
 }
 
 if (await esTokenValido(Astro.cookies.get("admin_session")?.value)) {
   return Astro.redirect("/admin/citas");
 }
-
-const error = Astro.request.method === "POST";
 ---
 
 <!DOCTYPE html>
@@ -53,7 +65,7 @@ const error = Astro.request.method === "POST";
       <div class="brand-dot"></div>
       <h1>MOTOKASS Admin</h1>
     </div>
-    {error && <div class="error">Contraseña incorrecta. Inténtalo de nuevo.</div>}
+    {error && <div class="error" role="alert">{error}</div>}
     <form method="POST">
       <label for="password">Contraseña</label>
       <input type="password" id="password" name="password" autofocus required />
