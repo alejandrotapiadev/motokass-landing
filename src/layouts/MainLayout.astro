@@ -8,8 +8,7 @@ import CookieBanner from "../components/CookieBanner.astro";
 import ChatBot from "../components/ChatBot";
 import BottomNav from "../components/BottomNav.astro";
 import CartToast from "../components/commerce/CartToast";
-import { Analytics } from "@vercel/analytics/react";
-import { SpeedInsights } from "@vercel/speed-insights/react";
+import ConsentedAnalytics from "../components/ConsentedAnalytics";
 
 const {
   title = "MOTOKASS — Concesionario y Taller de Motos en Ávila",
@@ -168,11 +167,7 @@ const canonicalUrl = canonical ?? new URL(Astro.url.pathname, "https://motokass.
     <BottomNav />
     <CartToast client:idle />
     <CookieBanner />
-    <Analytics client:only="react" beforeSend={(event) => {
-      if (typeof window !== "undefined" && localStorage.getItem("cookie_consent") !== "accepted") return null;
-      return event;
-    }} />
-    <SpeedInsights client:only="react" />
+    <ConsentedAnalytics client:only="react" />
   </body>
 </html>
 

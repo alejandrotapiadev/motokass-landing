@@ -224,7 +224,7 @@ Todas las variables necesarias están documentadas en `.env.example`.
 | `/api/agendar-cita` | POST | Crea cita en Supabase y envía emails |
 | `/api/contacto` | POST | Envía mensaje de contacto al taller |
 | `/api/subscribe` | POST | Suscribe email al newsletter |
-| `/api/send-launch-emails` | POST | Envía emails a suscriptores pendientes |
+| `/api/send-launch-emails` | POST | Envía emails a suscriptores pendientes. Exige `Authorization: Bearer <CRON_SECRET>` |
 
 ---
 
