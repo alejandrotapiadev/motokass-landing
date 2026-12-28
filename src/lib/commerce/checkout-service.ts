@@ -9,6 +9,7 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { CheckoutRequest, CheckoutItemInput } from "./checkout-schema";
+import { pickupPromise, shippingPromise } from "./delivery";
 import { DbError, type OrderRecord, type OrdersRepo } from "./orders-repo";
 import {
   type LineIssue,
@@ -80,6 +81,7 @@ export interface QuoteLine {
   unitPrice: number;
   lineTotal: number;
   available: number;
+  image: string | null;
 }
 
 export interface Quote {
@@ -89,7 +91,11 @@ export interface Quote {
   shipping: number | null;
   taxAmount: number | null;
   total: number;
+  /** Días laborables del artículo que más tarda en llegar de la marca (0 = todo en tienda). */
+  leadDays: number;
 }
+
+const leadDaysOf = (lines: { leadDays: number }[]) => Math.max(0, ...lines.map((l) => l.leadDays));
 
 export async function quoteCheckout(
   input: { items: CheckoutItemInput[]; deliveryMethod?: DeliveryMethod | null },
@@ -111,13 +117,25 @@ export async function quoteCheckout(
       unitPrice: l.unitPrice,
       lineTotal: fromCents(l.lineTotalCents),
       available: l.available,
+      image: l.image,
     })),
     issues,
     subtotal: fromCents(totals.subtotalCents),
     shipping: shippingCents == null ? null : fromCents(shippingCents),
     taxAmount: totals.taxCents == null ? null : fromCents(totals.taxCents),
     total: fromCents(totals.totalCents),
+    leadDays: leadDaysOf(lines),
   };
+}
+
+/** Días que se le prometen al cliente: se guardan con el pedido para poder cumplirlos (y medirlos). */
+function promisedDays(method: DeliveryMethod, now: Date, leadDays: number, config: StoreConfig) {
+  if (method === "pickup") {
+    const day = pickupPromise(now, config, leadDays);
+    return { promisedFrom: day, promisedTo: day };
+  }
+  const p = shippingPromise(now, config, leadDays);
+  return { promisedFrom: p?.from ?? null, promisedTo: p?.to ?? null };
 }
 
 /* ─────────────── Inicio del pago ─────────────── */
@@ -176,6 +194,7 @@ export async function startCheckout(
   if (shippingCents == null) return fail(400, MESSAGES.delivery);
   const totals = computeCheckoutTotals(lines, shippingCents, config);
 
+  const now = deps.now?.() ?? Date.now();
   const token = randomBytes(32).toString("hex");
   const currency = config.currency.toLowerCase();
 
@@ -187,7 +206,7 @@ export async function startCheckout(
         accessTokenHash: hashToken(token),
         customerEmail: req.customer.email,
         customerName: req.customer.name,
-        customerPhone: req.customer.phone ?? null,
+        customerPhone: req.customer.phone,
         deliveryMethod: req.deliveryMethod,
         shippingAddress: address,
         notes: req.notes ?? null,
@@ -197,6 +216,10 @@ export async function startCheckout(
         taxRate: config.tax.rate,
         pricesIncludeTax: config.tax.pricesIncludeTax,
         reservationMinutes: config.checkoutReservationMinutes,
+        billing: req.billing ?? null,
+        ...promisedDays(req.deliveryMethod, new Date(now), leadDaysOf(lines), config),
+        termsVersion: config.termsVersion,
+        analyticsClientId: req.gaClientId ?? null,
       },
       lines.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity, expectedUnitPrice: l.unitPrice })),
     );
@@ -218,7 +241,6 @@ export async function startCheckout(
     throw new Error(`checkout_total_mismatch ${created.orderNumber}`);
   }
 
-  const now = deps.now?.() ?? Date.now();
   const base = deps.siteUrl.replace(/\/$/, "");
   const access = `order=${created.orderId}&t=${token}`;
 
@@ -266,7 +288,10 @@ export interface PublicOrder {
   deliveryMethod: DeliveryMethod;
   customerName: string;
   customerEmail: string;
+  customerPhone: string | null;
   shippingAddress: OrderRecord["shippingAddress"];
+  promisedFrom: string | null;
+  promisedTo: string | null;
   items: { name: string; brand: string; variantName: string | null; quantity: number; unitPrice: number; subtotal: number; imageUrl: string | null }[];
   subtotal: number;
   shippingAmount: number;
@@ -293,7 +318,10 @@ export function toPublicOrder(o: OrderRecord): PublicOrder {
     deliveryMethod: o.deliveryMethod,
     customerName: o.customerName,
     customerEmail: o.customerEmail,
+    customerPhone: o.customerPhone,
     shippingAddress: o.shippingAddress,
+    promisedFrom: o.promisedFrom,
+    promisedTo: o.promisedTo,
     items: o.items.map((i) => ({
       name: i.name,
       brand: i.brand,

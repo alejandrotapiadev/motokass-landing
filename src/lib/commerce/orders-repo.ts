@@ -333,6 +333,7 @@ export function createOrdersRepo(rpc: RpcCaller) {
         stock: Number(p.stock ?? 0),
         active: Boolean(p.active),
         images: p.images ?? [],
+        leadDays: p.lead_days ?? null,
         variants: ((p.variants ?? []) as Json[]).map((v) => ({
           id: v.id,
           sku: v.sku,

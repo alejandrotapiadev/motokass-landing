@@ -1,16 +1,20 @@
 ---
 import MainLayout from "../../layouts/MainLayout.astro";
 import CheckoutCancel from "../../components/commerce/CheckoutCancel";
+import { whatsappUrl } from "../../lib/site";
 
-Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("Cache-Control", "private, no-store");
 Astro.response.headers.set("Referrer-Policy", "no-referrer");
 ---
 
-<MainLayout title="Pago cancelado | MOTOKASS" description="Has salido del pago sin completarlo." noindex>
+<MainLayout title="Pago sin terminar | MOTOKASS" description="Has salido del pago sin completarlo." noindex>
   <meta slot="head" name="referrer" content="no-referrer" />
-  <section class="section">
-    <div class="container">
-      <CheckoutCancel client:only="react" />
-    </div>
-  </section>
+  <div class="container done">
+    <CheckoutCancel client:only="react" helpUrl={whatsappUrl("Hola, me ha fallado el pago de un pedido en la web: ")} />
+  </div>
 </MainLayout>
+
+<style>
+.done { padding-top: 3rem; padding-bottom: 4rem; min-height: 60vh; }
+@media (max-width: 900px) { .done { padding-top: 1.75rem; } }
+</style>

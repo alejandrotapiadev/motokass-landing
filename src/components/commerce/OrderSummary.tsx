@@ -1,55 +1,54 @@
-import type { PublicOrder } from "../../lib/commerce/checkout-service";
+import type { ReactNode } from "react";
+import Icon from "../ui/Icon";
 import { formatPrice } from "../../lib/catalog/types";
+import { photoSrc } from "../../lib/catalog/images";
 
-/** Resumen de un pedido ya creado (datos snapshot del servidor). */
-export default function OrderSummary({ order }: { order: PublicOrder }) {
-  const a = order.shippingAddress;
+export interface SummaryLine {
+  name: string;
+  brand: string;
+  /** «Negro · Talla M» */
+  variant: string | null;
+  quantity: number;
+  total: number;
+  image: string | null;
+}
+
+interface Props {
+  title: string;
+  lines: SummaryLine[];
+  subtotal: number;
+  discount?: number;
+  /** null = todavía no se sabe. */
+  shipping: number | null;
+  shippingLabel: string;
+  tax: number | null;
+  total: number;
+  /** «Llega entre el jueves 14 y el viernes 15 de enero» */
+  date?: string | null;
+  children?: ReactNode;
+}
+
+/** Resumen de compra del checkout, la confirmación y «Mi pedido». */
+export default function OrderSummary({ title, lines, subtotal, discount = 0, shipping, shippingLabel, tax, total, date, children }: Props) {
   return (
-    <div className="order-status__card">
-      <h3>Pedido {order.orderNumber}</h3>
-      <ul className="co-lines">
-        {order.items.map((i, n) => (
-          <li key={n}>
-            <span>
-              {i.quantity} × {i.brand} {i.name}
-              {i.variantName && <small>{i.variantName}</small>}
-            </span>
-            <strong>{formatPrice(i.subtotal)}</strong>
-          </li>
-        ))}
-      </ul>
-      <dl>
-        <div>
-          <dt>Subtotal</dt>
-          <dd>{formatPrice(order.subtotal)}</dd>
+    <div className="rs">
+      <h2 className="sub-title">{title}</h2>
+      {lines.map((l, i) => (
+        <div className="line line--sm" key={i}>
+          <span className="line__img">{l.image ? <img src={photoSrc(l.image, 400)} alt="" width={64} height={64} loading="lazy" /> : <Icon name="helmet" size={26} strokeWidth={1.2} />}</span>
+          <div><b>{l.name}</b><small>{[l.brand, l.variant, `${l.quantity} ud.`].filter(Boolean).join(" · ")}</small></div>
+          <b>{formatPrice(l.total)}</b>
         </div>
-        {order.discountAmount > 0 && (
-          <div>
-            <dt>Descuento</dt>
-            <dd>-{formatPrice(order.discountAmount)}</dd>
-          </div>
-        )}
-        <div>
-          <dt>{order.deliveryMethod === "pickup" ? "Recogida en tienda" : "Envío"}</dt>
-          <dd>{order.shippingAmount === 0 ? "Gratis" : formatPrice(order.shippingAmount)}</dd>
-        </div>
-        {order.taxAmount != null && (
-          <div>
-            <dt>IVA incluido</dt>
-            <dd>{formatPrice(order.taxAmount)}</dd>
-          </div>
-        )}
-        <div className="cart__total">
-          <dt>Total</dt>
-          <dd>{formatPrice(order.total)}</dd>
-        </div>
+      ))}
+      {children}
+      <dl className="sum">
+        <div><dt>Subtotal</dt><dd><b>{formatPrice(subtotal)}</b></dd></div>
+        {discount > 0 && <div><dt>Descuento</dt><dd><b>-{formatPrice(discount)}</b></dd></div>}
+        <div><dt>{shippingLabel}</dt><dd><b className={shipping === 0 ? "is-ok" : ""}>{shipping == null ? "—" : shipping === 0 ? "Gratis" : formatPrice(shipping)}</b></dd></div>
+        <div className="is-total"><dt>Total</dt><dd>{formatPrice(total)}</dd></div>
       </dl>
-      {order.deliveryMethod === "shipping" && a && (
-        <p className="cart__note">
-          Envío a: {a.line1}
-          {a.line2 ? `, ${a.line2}` : ""}, {a.postalCode} {a.city} ({a.province}), {a.country}
-        </p>
-      )}
+      <small className="is-muted">IVA incluido{tax != null && ` (${formatPrice(tax)})`}</small>
+      {date && <p className="notice notice--ok rs__date">{date}</p>}
     </div>
   );
 }

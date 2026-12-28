@@ -3,9 +3,12 @@ import Icon from "../ui/Icon";
 import OrderSummary from "./OrderSummary";
 import type { PublicOrder } from "../../lib/commerce/checkout-service";
 import { cart } from "../../lib/commerce/cart";
+import { clearDraft } from "../../lib/commerce/checkout-form";
+import { betweenDays, longDay, madridClock } from "../../lib/commerce/delivery";
 import { clearPendingOrder } from "../../lib/commerce/pending-order";
+import { STORE_CONFIG } from "../../lib/commerce/store-config";
+import { SITE } from "../../lib/site";
 import { track } from "../../lib/analytics";
-import "./CartPage.css";
 import "./CheckoutPage.css";
 
 /**
@@ -31,7 +34,7 @@ function trackOnce(key: string, fn: () => void) {
   fn();
 }
 
-export default function CheckoutSuccess() {
+export default function CheckoutSuccess({ invoices = false }: { invoices?: boolean }) {
   const [view, setView] = useState<View>({ kind: "loading" });
   const attempt = useRef(0);
   const timer = useRef<number | undefined>(undefined);
@@ -47,17 +50,12 @@ export default function CheckoutSuccess() {
         body: JSON.stringify(a),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setView({ kind: "error", message: data.error ?? "No encontramos este pedido." });
-        return;
-      }
+      if (!res.ok) return setView({ kind: "error", message: data.error ?? "No encontramos este pedido." });
       const order = data.order as PublicOrder;
       if (order.state === "pending") {
         const delay = POLL_DELAYS_MS[attempt.current++];
         if (delay == null) return setView({ kind: "timeout", order });
-        setView({ kind: "order", order });
         timer.current = window.setTimeout(fetchStatus, delay);
-        return;
       }
       setView({ kind: "order", order });
     } catch {
@@ -69,10 +67,7 @@ export default function CheckoutSuccess() {
     const params = new URLSearchParams(window.location.search);
     const order = params.get("order");
     const token = params.get("t");
-    if (!order || !token) {
-      setView({ kind: "error", message: "No encontramos este pedido." });
-      return;
-    }
+    if (!order || !token) return setView({ kind: "error", message: "No encontramos este pedido." });
     access.current = { order, token };
     fetchStatus();
     return () => window.clearTimeout(timer.current);
@@ -84,15 +79,13 @@ export default function CheckoutSuccess() {
     const { order } = view;
     if (order.state === "paid" || order.state === "processing") {
       cart.clear();
+      clearDraft();
       clearPendingOrder(access.current?.order);
     }
     if (order.state === "paid") {
       trackOnce(`mk_purchase_${order.orderNumber}`, () =>
         track("purchase", {
-          transaction_id: order.orderNumber,
-          value: order.total,
-          shipping: order.shippingAmount,
-          tax: order.taxAmount,
+          transaction_id: order.orderNumber, value: order.total, shipping: order.shippingAmount, tax: order.taxAmount,
           currency: order.currency.toUpperCase(),
           items: order.items.map((i) => ({ item_name: `${i.brand} ${i.name}`, item_variant: i.variantName, price: i.unitPrice, quantity: i.quantity })),
         }),
@@ -109,82 +102,111 @@ export default function CheckoutSuccess() {
     fetchStatus();
   }
 
-  if (view.kind === "loading") {
-    return (
-      <div className="order-status" aria-busy="true">
-        <div className="order-status__head">
-          <div className="order-status__spinner" />
-          <div>
-            <h2>Comprobando tu pedido…</h2>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+  if (view.kind === "loading") return <Status busy title="Comprobando tu pedido…" />;
   if (view.kind === "error") {
     return (
-      <div className="order-status" role="alert">
-        <div className="order-status__head">
-          <div className="order-status__icon order-status__icon--ko"><Icon name="close" size={28} /></div>
-          <div>
-            <h2>No encontramos el pedido</h2>
-            <p>{view.message}</p>
-          </div>
-        </div>
-        <div className="order-status__ctas">
-          <a href="/contacto" className="btn btn--dark">Contactar</a>
-          <a href="/carrito" className="btn btn--outline">Ver carrito</a>
-        </div>
-      </div>
+      <Status icon="close" tone="ko" title="No encontramos el pedido" text={view.message}>
+        <a href="/mi-pedido" className="btn btn--dark">Buscar mi pedido</a>
+        <a href="/contacto" className="btn btn--outline">Contactar</a>
+      </Status>
     );
   }
 
   const { order } = view;
-  const head = (() => {
-    if (view.kind === "timeout") {
-      return {
-        icon: <Icon name="clock" size={28} />,
-        tone: "",
-        title: "No hemos podido confirmar el pago todavía",
-        text: "Si has completado el pago, lo confirmaremos en unos minutos y recibirás un email. No repitas la compra.",
-      };
-    }
-    switch (order.state) {
-      case "paid":
-        return { icon: <Icon name="check" size={28} />, tone: "--ok", title: "¡Gracias por tu compra!", text: `Pago confirmado. Te hemos enviado la confirmación a ${order.customerEmail}.` };
-      case "processing":
-        return { icon: <Icon name="clock" size={28} />, tone: "", title: "Pago en proceso", text: "Tu banco está procesando el pago. Te avisaremos por email en cuanto se confirme." };
-      case "pending":
-        return { icon: <div className="order-status__spinner" />, tone: "", title: "Estamos confirmando tu pago…", text: "Suele tardar solo unos segundos. No cierres esta página." };
-      case "failed":
-        return { icon: <Icon name="close" size={28} />, tone: "--ko", title: "El pago no se ha completado", text: "No se ha realizado ningún cargo. Puedes intentarlo de nuevo." };
-      case "refunded":
-        return { icon: <Icon name="return" size={28} />, tone: "", title: "Pedido reembolsado", text: "El importe de este pedido se ha reembolsado." };
-      default:
-        return { icon: <Icon name="close" size={28} />, tone: "--ko", title: "Pedido cancelado", text: "Este pedido se canceló y no se ha realizado ningún cargo." };
-    }
-  })();
+  if (view.kind === "timeout") {
+    return (
+      <Status icon="clock" title="Todavía no tenemos la confirmación del pago" text="Si has terminado de pagar, lo confirmaremos en unos minutos y te llegará un email. No repitas la compra.">
+        <button type="button" className="btn btn--dark" onClick={retry}>Comprobar de nuevo</button>
+      </Status>
+    );
+  }
+  if (order.state === "pending") return <Status busy title="Estamos confirmando tu pago…" text="Suele tardar unos segundos. No cierres esta página." />;
+  if (order.state === "failed" || order.state === "cancelled") {
+    return (
+      <Status icon="close" tone="ko" title={order.state === "failed" ? "El pago no se ha completado" : "Pedido cancelado"} text="No te hemos cobrado nada. Tu carrito sigue aquí.">
+        <a href="/checkout" className="btn btn--accent">Volver a intentarlo</a>
+        <a href="/carrito" className="btn btn--outline">Ver carrito</a>
+      </Status>
+    );
+  }
+  if (order.state === "refunded") return <Status icon="return" title="Pedido reembolsado" text="Te hemos devuelto el importe de este pedido." />;
 
+  return <Thanks order={order} invoices={invoices} />;
+}
+
+function Status({ icon, tone, busy, title, text, children }: { icon?: "close" | "clock" | "return"; tone?: "ko"; busy?: boolean; title: string; text?: string; children?: React.ReactNode }) {
   return (
-    <div className="order-status" aria-live="polite">
-      <div className="order-status__head">
-        <div className={`order-status__icon${head.tone ? ` order-status__icon${head.tone}` : ""}`}>{head.icon}</div>
-        <div>
-          <h2>{head.title}</h2>
-          <p>{head.text}</p>
-        </div>
-      </div>
-      <OrderSummary order={order} />
-      <div className="order-status__ctas">
-        {view.kind === "timeout" && (
-          <button type="button" className="btn btn--dark" onClick={retry}>Comprobar de nuevo</button>
-        )}
-        {(order.state === "failed" || order.state === "cancelled") && (
-          <a href="/checkout" className="btn btn--accent">Volver a intentarlo</a>
-        )}
-        <a href="/equipamiento" className="btn btn--outline">Seguir comprando</a>
-      </div>
+    <div className="st" aria-live="polite" aria-busy={busy}>
+      <span className={`st__icon${tone ? ` st__icon--${tone}` : ""}`}>{busy ? <span className="st__spinner" /> : <Icon name={icon ?? "clock"} size={28} />}</span>
+      <h1 className="page-title">{title}</h1>
+      {text && <p className="is-muted">{text}</p>}
+      {children && <div className="co__ctas">{children}</div>}
     </div>
   );
 }
+
+function Thanks({ order, invoices }: { order: PublicOrder; invoices: boolean }) {
+  const pickup = order.deliveryMethod === "pickup";
+  const processing = order.state === "processing";
+  const { returns } = STORE_CONFIG;
+  const a = order.shippingAddress;
+  const placed = longDay(madridClock(new Date(order.createdAt)).day);
+  const steps = [
+    processing
+      ? ["clock", "Tu banco está confirmando el pago", `En cuanto lo confirme te escribimos a ${order.customerEmail}.`]
+      : ["check", "Pago recibido", `Te hemos mandado la confirmación a ${order.customerEmail}.`],
+    ["bag", "Lo preparamos", "Revisamos las tallas y lo dejamos listo en la tienda."],
+    ...(pickup
+      ? [["mail", "Te avisamos por email", order.promisedFrom ? `Estará listo el ${longDay(order.promisedFrom)}.` : "En cuanto esté listo."], ["store", "Lo recoges en Ávila", `Trae el número de pedido y tu DNI. Te lo guardamos ${STORE_CONFIG.pickup.holdDays} días.`]]
+      : [["truck", "Sale de la tienda", "Te llega un email con el número de seguimiento."], ["pin", "En tu casa", order.promisedFrom && order.promisedTo ? `${cap(betweenDays(order.promisedFrom, order.promisedTo))}.` : "En el plazo que viste al comprar."]]),
+  ] as const;
+
+  return (
+    <div className="co co--done">
+      <div>
+        <span className="st__icon st__icon--ok"><Icon name={processing ? "clock" : "check"} size={30} strokeWidth={2.4} /></span>
+        <h1 className="page-title">Gracias, {order.customerName.split(" ")[0]}. {processing ? "Estamos confirmando el pago" : "Pedido confirmado"}</h1>
+        <p className="co__number">Pedido <b>{order.orderNumber}</b> · {placed}</p>
+        <div className="co__ctas">
+          <a className="btn btn--dark" href="/mi-pedido">Seguir mi pedido</a>
+          {invoices && !processing && <a className="btn btn--outline" href="/mi-pedido/factura"><Icon name="doc" size={17} /> Descargar factura</a>}
+        </div>
+        <h2 className="sub-title">Qué pasa ahora</h2>
+        <ol className="co__steps">
+          {steps.map(([icon, title, text], i) => (
+            <li key={title} className={i === 0 && !processing ? "on" : undefined}>
+              <span><Icon name={icon} size={20} /></span>
+              <div><b>{title}</b><p>{text}</p></div>
+            </li>
+          ))}
+        </ol>
+        <div className="co__two">
+          <div className="card">
+            <b>{pickup ? "Lo recoges en" : "Se envía a"}</b>
+            {pickup || !a
+              ? <p>{SITE.name}<br />{SITE.address.street}<br />{SITE.address.postalCode} {SITE.address.city}<br />{SITE.scheduleShort}</p>
+              : <p>{order.customerName}<br />{a.line1}{a.line2 && <>, {a.line2}</>}<br />{a.postalCode} {a.city}{order.customerPhone && ` · ${order.customerPhone}`}</p>}
+            {!pickup && <a className="link" href="/mi-pedido/direccion">¿Está mal? Cámbiala antes de que salga</a>}
+          </div>
+          {returns && (
+            <div className="card">
+              <b>¿Y si no me vale?</b>
+              <p>Tienes {returns.days} días para cambiar la talla o devolverlo. Lo pides en la web, sin llamar.</p>
+              <a className="link" href="/mi-pedido/cambios">Cambios y devoluciones</a>
+            </div>
+          )}
+        </div>
+      </div>
+      <aside className="card card--soft">
+        <OrderSummary
+          title="Resumen"
+          lines={order.items.map((i) => ({ name: i.name, brand: i.brand, variant: i.variantName, quantity: i.quantity, total: i.subtotal, image: i.imageUrl }))}
+          subtotal={order.subtotal} discount={order.discountAmount} shipping={order.shippingAmount}
+          shippingLabel={pickup ? `Recogida en ${SITE.address.city}` : "Envío"} tax={order.taxAmount} total={order.total}
+        />
+      </aside>
+    </div>
+  );
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

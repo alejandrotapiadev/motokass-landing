@@ -50,16 +50,16 @@ describe('formulario de checkout', () => {
   const base = {
     idempotencyKey: 'abcdefghijklmnop1234',
     items: [item()],
-    customer: { name: 'Ana', email: 'ANA@example.com ', phone: '' },
+    customer: { name: 'Ana', email: 'ANA@example.com ', phone: '600 12 31 23' },
     deliveryMethod: 'shipping',
     address: { line1: 'Calle 1', city: 'Ávila', postalCode: '05001', province: 'Ávila', country: 'es' },
     acceptTerms: true,
   };
 
-  it('normaliza email, teléfono vacío y país', () => {
+  it('normaliza email y país', () => {
     const r = checkoutRequestSchema.parse(base);
     expect(r.customer.email).toBe('ana@example.com');
-    expect(r.customer.phone).toBeUndefined();
+    expect(r.customer.phone).toBe('600 12 31 23');
     expect(r.address?.country).toBe('ES');
   });
 
@@ -69,7 +69,7 @@ describe('formulario de checkout', () => {
     if (!r.success) {
       const f = fieldErrors(r.error);
       expect(f.address).toBe('Indica la dirección de envío.');
-      expect(f.acceptTerms).toBe('Debes aceptar las condiciones de venta.');
+      expect(f.acceptTerms).toBe('Marca la casilla para aceptar las condiciones.');
     }
     const cp = checkoutRequestSchema.safeParse({ ...base, address: { ...base.address, postalCode: '99999' } });
     expect(!cp.success && fieldErrors(cp.error)['address.postalCode']).toBe('El código postal no es válido.');

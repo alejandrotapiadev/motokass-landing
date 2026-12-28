@@ -26,6 +26,8 @@ export interface CatalogProductRow {
   stock: number;
   active: boolean;
   images: string[] | null;
+  /** Días laborables si se pide a la marca; null = está en la tienda. */
+  leadDays?: number | null;
   variants: CatalogVariantRow[];
 }
 
@@ -44,6 +46,7 @@ export interface PricedLine {
   unitAmountCents: number;
   lineTotalCents: number;
   available: number;
+  leadDays: number;
 }
 
 export type LineIssueCode = "unavailable" | "variant_unavailable" | "out_of_stock" | "insufficient_stock";
@@ -140,6 +143,7 @@ export function priceItems(items: CheckoutItemInput[], rows: CatalogProductRow[]
       unitAmountCents,
       lineTotalCents: unitAmountCents * item.quantity,
       available,
+      leadDays: product.leadDays ?? 0,
     });
   });
 

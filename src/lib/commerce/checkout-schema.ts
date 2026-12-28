@@ -7,6 +7,7 @@
  */
 import { z } from "astro/zod";
 import { STORE_CONFIG } from "./store-config";
+import { cleanTaxId, isValidTaxId } from "./tax-id";
 
 const trimmed = (min: number, max: number, message: string) =>
   z.string({ required_error: message, invalid_type_error: message }).trim().min(min, message).max(max, message);
@@ -28,15 +29,21 @@ export const itemsSchema = z
   .min(1, "Tu carrito está vacío.")
   .max(50, "Demasiados productos en un mismo pedido.");
 
+/** Obligatorio: lo necesita el repartidor, y la tienda si hay un problema con el pedido. */
+export const phoneSchema = z
+  .string({ required_error: "Indica un teléfono.", invalid_type_error: "Indica un teléfono." })
+  .trim()
+  .min(1, "Indica un teléfono.")
+  .regex(/^\+?[0-9 ()./-]{9,20}$/, "Revisa el teléfono: faltan o sobran números.")
+  .refine((v) => {
+    const digits = v.replace(/\D/g, "");
+    return digits.length >= 9 && digits.length <= 15;
+  }, "Revisa el teléfono: faltan o sobran números.");
+
 export const customerSchema = z.object({
   name: trimmed(2, 120, "Indica tu nombre y apellidos."),
-  email: z.string().trim().toLowerCase().max(254).email("Introduce un email válido."),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9 ()-]{9,20}$/, "Introduce un teléfono válido.")
-    .optional()
-    .or(z.literal("").transform(() => undefined)),
+  email: z.string().trim().toLowerCase().min(1, "Indica tu email.").max(254).email("Revisa el email: parece incompleto."),
+  phone: phoneSchema,
 });
 export type CustomerInput = z.infer<typeof customerSchema>;
 
@@ -47,9 +54,9 @@ const POSTAL_CODE: Record<string, RegExp> = {
 
 export const addressSchema = z
   .object({
-    line1: trimmed(3, 120, "Indica la dirección."),
+    line1: trimmed(3, 120, "Indica la calle y el número."),
     line2: optionalText(120),
-    city: trimmed(2, 80, "Indica la ciudad."),
+    city: trimmed(2, 80, "Indica la localidad."),
     postalCode: trimmed(3, 10, "Indica el código postal."),
     province: trimmed(2, 80, "Indica la provincia."),
     country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Selecciona un país."),
@@ -62,6 +69,17 @@ export const addressSchema = z
   });
 export type AddressInput = z.infer<typeof addressSchema>;
 
+/** Factura completa a nombre de una empresa o autónomo (RD 1619/2012, art. 6). */
+export const billingSchema = z.object({
+  name: trimmed(2, 120, "Indica el nombre o la razón social."),
+  taxId: z.string().transform(cleanTaxId).refine(isValidTaxId, "Revisa el NIF: la letra o el número no cuadran."),
+  line1: trimmed(3, 120, "Indica la dirección fiscal."),
+  city: trimmed(2, 80, "Indica la localidad."),
+  postalCode: z.string().trim().regex(POSTAL_CODE.ES, "El código postal no es válido."),
+  province: trimmed(2, 80, "Indica la provincia."),
+  country: z.literal("ES"),
+});
+
 export const checkoutRequestSchema = z
   .object({
     idempotencyKey: z.string().regex(/^[A-Za-z0-9-]{16,64}$/),
@@ -69,13 +87,16 @@ export const checkoutRequestSchema = z
     customer: customerSchema,
     deliveryMethod: z.enum(["shipping", "pickup"], { errorMap: () => ({ message: "Elige un método de entrega." }) }),
     address: addressSchema.nullable().optional(),
+    billing: billingSchema.nullable().optional(),
     notes: optionalText(500),
     acceptTerms: z.boolean(),
+    /** Identificador de Google Analytics, solo si el cliente aceptó medir. */
+    gaClientId: z.string().regex(/^\d{1,20}\.\d{1,20}$/).nullable().optional().catch(null),
   })
   // Reglas cruzadas en superRefine para que el formulario muestre todos los errores a la vez.
   .superRefine((body, ctx) => {
     if (body.acceptTerms !== true) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["acceptTerms"], message: "Debes aceptar las condiciones de venta." });
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["acceptTerms"], message: "Marca la casilla para aceptar las condiciones." });
     }
     if (body.deliveryMethod === "shipping" && !body.address) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["address"], message: "Indica la dirección de envío." });

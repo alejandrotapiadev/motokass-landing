@@ -140,6 +140,8 @@ export interface StoreConfig {
    * PENDIENTE). Sin esto no se activa el pago online.
    */
   legalTermsReviewed: boolean;
+  /** Versión de /condiciones-venta que acepta el cliente. Cambiarla al tocar el texto. */
+  termsVersion: string;
   invoices: InvoiceConfig;
   /** Días tras la entrega para pedir opinión por email (0 = no se pide). */
   reviewRequestDays: number;
@@ -187,6 +189,7 @@ export const STORE_CONFIG: StoreConfig = {
   tax: { pricesIncludeTax: true, rate: 0.21 },
   checkoutReservationMinutes: 30,
   legalTermsReviewed: false,
+  termsVersion: "2026-12-28",
   invoices: { simplifiedSeries: "T", fullSeries: "F", rectifyingSeries: "R", simplifiedMax: 3000, vatRegime: null },
   reviewRequestDays: 7,
   motorcycleReservation: { enabled: false, deposit: 300, holdDays: 15 },

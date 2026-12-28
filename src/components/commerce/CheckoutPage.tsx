@@ -1,132 +1,133 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../ui/Icon";
+import AddressFields from "./AddressFields";
+import OrderSummary from "./OrderSummary";
 import { useCart } from "../../lib/commerce/useCart";
-import { cart, type CartLine } from "../../lib/commerce/cart";
+import { cart } from "../../lib/commerce/cart";
+import { EMPTY_FORM, buildRequest, readDraft, saveDraft, toItems, type CheckoutForm } from "../../lib/commerce/checkout-form";
 import { checkoutRequestSchema, fieldErrors } from "../../lib/commerce/checkout-schema";
-import type { DeliveryMethod, DeliveryOption } from "../../lib/commerce/store-config";
+import type { Quote } from "../../lib/commerce/checkout-service";
 import type { LineIssue } from "../../lib/commerce/pricing";
-import { formatPrice } from "../../lib/catalog/types";
-import { track } from "../../lib/analytics";
+import { betweenDays, pickupPromise, readyText, shippingPromise } from "../../lib/commerce/delivery";
+import { checkPostalCode } from "../../lib/commerce/postal";
+import { readPostal, savePostal } from "../../lib/commerce/saved-postal";
+import { STORE_CONFIG, isFreeShipping, type DeliveryMethod, type StoreConfig } from "../../lib/commerce/store-config";
 import { clearPendingOrder, readPendingOrder, savePendingOrder } from "../../lib/commerce/pending-order";
-import "./CartPage.css";
+import { formatPrice } from "../../lib/catalog/types";
+import { SITE } from "../../lib/site";
+import { track } from "../../lib/analytics";
+import { readGaClientId } from "../../lib/ga4";
+import { useNow } from "../../lib/useNow";
 import "./CheckoutPage.css";
 
 interface Props {
-  deliveryOptions: DeliveryOption[];
-  termsUrl: string;
-  privacyUrl: string;
-  pricesIncludeTax: boolean;
+  /** Hora del servidor (ms): las fechas de entrega salen de aquí. */
+  now: number;
+  /** Enlace de WhatsApp para pedir ayuda. */
+  helpUrl: string;
+  storePhoto?: string;
+  config?: StoreConfig;
 }
 
-interface QuoteLine {
-  productId: string;
-  name: string;
-  brand: string;
-  color: string | null;
-  size: string | null;
-  quantity: number;
-  unitPrice: number;
-  lineTotal: number;
-}
-
-interface Quote {
-  lines: QuoteLine[];
-  issues: LineIssue[];
-  subtotal: number;
-  shipping: number | null;
-  taxAmount: number | null;
-  total: number;
-}
-
-const EMPTY_FORM = {
-  name: "",
-  email: "",
-  phone: "",
-  line1: "",
-  line2: "",
-  postalCode: "",
-  city: "",
-  province: "",
-  country: "",
-  notes: "",
-  acceptTerms: false,
-};
-type Form = typeof EMPTY_FORM;
-
-const countryName = (code: string) => {
-  try {
-    return new Intl.DisplayNames(["es"], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-};
-
-const toItems = (lines: CartLine[]) =>
-  lines.map((l) => ({ productId: l.productId, sku: l.sku, color: l.color, size: l.size, quantity: l.quantity }));
-
-async function postJson<T>(url: string, body: unknown): Promise<{ ok: boolean; status: number; data: T }> {
+async function postJson<T>(url: string, body: unknown): Promise<{ ok: boolean; data: T }> {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = (await res.json().catch(() => ({}))) as T;
-  return { ok: res.ok, status: res.status, data };
+  return { ok: res.ok, data: (await res.json().catch(() => ({}))) as T };
 }
 
-export default function CheckoutPage({ deliveryOptions, termsUrl, privacyUrl, pricesIncludeTax }: Props) {
+const NO_ERRORS: Record<string, string> = {};
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const listOf = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} o ${items.at(-1)}` : items[0] ?? "");
+
+export default function CheckoutPage({ now: serverNow, helpUrl, storePhoto, config = STORE_CONFIG }: Props) {
   const { state } = useCart();
+  const date = useNow(serverNow);
   const [hydrated, setHydrated] = useState(false);
-  const [form, setForm] = useState<Form>({ ...EMPTY_FORM, country: deliveryOptions.find((o) => o.id === "shipping")?.countries[0] ?? "" });
-  const [delivery, setDelivery] = useState<DeliveryMethod>(deliveryOptions[0]?.id ?? "pickup");
+  const [form, setForm] = useState<CheckoutForm>(EMPTY_FORM);
+  const [delivery, setDelivery] = useState<DeliveryMethod>(config.shipping ? "shipping" : "pickup");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  /** Lo que falló en el último intento, con lo escrito en ese momento. */
+  const [failed, setFailed] = useState<{ errors: Record<string, string>; form: CheckoutForm } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const idempotencyKey = useRef<string | null>(null);
-  const startedTracked = useRef(false);
+  const started = useRef(false);
+  const root = useRef<HTMLFormElement>(null);
 
   const items = useMemo(() => toItems(state.lines), [state.lines]);
-  const shippingOption = deliveryOptions.find((o) => o.id === "shipping");
+  const { shipping, returns, pickup } = config;
 
-  useEffect(() => setHydrated(true), []);
+  useEffect(() => {
+    const draft = readDraft();
+    setForm({ ...draft.form, postalCode: draft.form.postalCode || readPostal() });
+    if (draft.delivery && (draft.delivery === "pickup" ? config.pickupInStore : shipping)) setDelivery(draft.delivery);
+    setHydrated(true);
+    // Volver atrás desde Stripe recupera la página congelada en «Conectando…»
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      submitting.current = false;
+      idempotencyKey.current = null;
+      setBusy(false);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
-  // Resumen con precios/stock reales del servidor.
+  useEffect(() => {
+    if (hydrated) saveDraft(form, delivery);
+  }, [hydrated, form, delivery]);
+
+  // Resumen con precios y stock reales del servidor
   useEffect(() => {
     if (!hydrated || !items.length) return;
     let cancelled = false;
     setQuoteError(null);
-    postJson<Quote & { error?: string }>("/api/checkout/quote", { items, deliveryMethod: delivery }).then(({ ok, data }) => {
-      if (cancelled) return;
-      if (!ok) return setQuoteError(data.error ?? "No hemos podido calcular tu pedido.");
-      setQuote(data);
-      if (!startedTracked.current) {
-        startedTracked.current = true;
-        track("checkout_started", { value: data.total, currency: "EUR", items: data.lines.length });
-      }
-    }).catch(() => !cancelled && setQuoteError("No hemos podido calcular tu pedido. Revisa tu conexión."));
+    postJson<Quote & { error?: string }>("/api/checkout/quote", { items, deliveryMethod: delivery })
+      .then(({ ok, data }) => {
+        if (cancelled) return;
+        if (!ok) return setQuoteError(data.error ?? "No hemos podido calcular tu pedido.");
+        setQuote(data);
+        if (!started.current) {
+          started.current = true;
+          track("checkout_started", { value: data.total, currency: "EUR", items: data.lines.length });
+        }
+      })
+      .catch(() => !cancelled && setQuoteError("No hemos podido calcular tu pedido. Revisa tu conexión."));
     return () => {
       cancelled = true;
     };
   }, [hydrated, items, delivery]);
 
-  const set = <K extends keyof Form>(key: K, value: Form[K]) => {
-    setForm((f) => ({ ...f, [key]: value }));
-    idempotencyKey.current = null; // datos distintos → petición distinta
+  // Tras un intento con errores, el cursor va al primer campo que falla
+  useEffect(() => {
+    if (failed) root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [failed]);
+
+  const requestOf = (f: CheckoutForm) => buildRequest(f, { delivery, items, idempotencyKey: idempotencyKey.current ?? "0".repeat(16), gaClientId: null });
+  const validate = (f: CheckoutForm): Record<string, string> => {
+    const parsed = checkoutRequestSchema.safeParse(requestOf(f));
+    const found = parsed.success ? {} : fieldErrors(parsed.error);
+    if (delivery === "shipping" && !found["address.postalCode"] && checkPostalCode(f.postalCode, config) === "not_served") {
+      found["address.postalCode"] = "Por ahora no enviamos a esta zona.";
+    }
+    return found;
   };
 
-  function buildRequest() {
-    return {
-      idempotencyKey: (idempotencyKey.current ??= crypto.randomUUID()),
-      items,
-      customer: { name: form.name, email: form.email, phone: form.phone },
-      deliveryMethod: delivery,
-      address:
-        delivery === "shipping"
-          ? { line1: form.line1, line2: form.line2, city: form.city, postalCode: form.postalCode, province: form.province, country: form.country }
-          : null,
-      notes: form.notes,
-      acceptTerms: form.acceptTerms,
-    };
-  }
+  // Cada aviso desaparece en cuanto el campo queda bien, sin esperar a «Pagar»
+  const errors = useMemo(() => {
+    if (!failed) return NO_ERRORS;
+    if (failed.form === form) return failed.errors;
+    const now = validate(form);
+    return Object.fromEntries(Object.keys(failed.errors).filter((k) => k in now).map((k) => [k, now[k]]));
+  }, [failed, form, delivery, items]);
+  const message = Object.keys(errors).length ? "Falta algún dato. Te lo hemos marcado en rojo." : formError;
+
+  const patch = (p: Partial<CheckoutForm>) => {
+    setForm((f) => ({ ...f, ...p }));
+    idempotencyKey.current = null; // datos distintos → petición distinta
+  };
 
   /** Si el cliente volvió atrás desde Stripe, libera la reserva anterior antes de crear otra. */
   async function releasePreviousAttempt() {
@@ -138,40 +139,31 @@ export default function CheckoutPage({ deliveryOptions, termsUrl, privacyUrl, pr
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (submitting.current) return; // evita doble envío
+    if (submitting.current) return; // evita el doble envío
     setFormError(null);
+    idempotencyKey.current ??= crypto.randomUUID();
+    const found = validate(form);
+    setFailed(Object.keys(found).length ? { errors: found, form } : null);
+    if (Object.keys(found).length) return;
+    const request = { ...requestOf(form), gaClientId: readGaClientId() };
 
-    const request = buildRequest();
-    const parsed = checkoutRequestSchema.safeParse(request);
-    if (!parsed.success) {
-      setErrors(fieldErrors(parsed.error));
-      setFormError("Revisa los campos marcados.");
-      return;
-    }
-    setErrors({});
     submitting.current = true;
     setBusy(true);
-
+    if (delivery === "shipping") savePostal(form.postalCode);
     try {
       await releasePreviousAttempt();
       const { ok, data } = await postJson<{
-        url?: string;
-        orderId?: string;
-        orderNumber?: string;
-        accessToken?: string | null;
-        total?: number;
-        error?: string;
-        fields?: Record<string, string>;
-        issues?: LineIssue[];
+        url?: string; orderId?: string; orderNumber?: string; accessToken?: string | null; total?: number;
+        error?: string; fields?: Record<string, string>; issues?: LineIssue[];
       }>("/api/checkout", request);
       if (ok && data.url) {
         track("payment_started", { value: data.total, currency: "EUR", order_number: data.orderNumber });
         if (data.orderId && data.accessToken) savePendingOrder({ order: data.orderId, token: data.accessToken });
         window.location.assign(data.url);
-        return; // se mantiene "busy" hasta que el navegador navega
+        return; // sigue ocupado hasta que el navegador cambia de página
       }
       idempotencyKey.current = null;
-      if (data.fields) setErrors(data.fields);
+      if (data.fields) setFailed({ errors: data.fields, form });
       if (data.issues && quote) setQuote({ ...quote, issues: data.issues });
       setFormError(data.error ?? "No hemos podido iniciar el pago. Inténtalo de nuevo.");
     } catch {
@@ -182,182 +174,204 @@ export default function CheckoutPage({ deliveryOptions, termsUrl, privacyUrl, pr
     setBusy(false);
   }
 
-  if (!hydrated) return <div className="cart__loading" aria-busy="true">Cargando…</div>;
+  const head = (
+    <>
+      <a href="/carrito" className="co__back"><Icon name="arrow-left" size={15} /> Volver al carrito</a>
+      <h1 className="page-title">Finalizar compra</h1>
+    </>
+  );
+
+  if (!hydrated) return <div className="co__main">{head}<p className="is-muted" aria-busy="true">Preparando tu pedido…</p></div>;
 
   if (!state.lines.length) {
     return (
-      <div className="cart-empty">
-        <Icon name="cart" size={56} strokeWidth={1.2} />
-        <h2>Tu carrito está vacío</h2>
-        <p>Añade productos antes de tramitar el pedido.</p>
-        <div className="cart-empty__ctas">
-          <a href="/equipamiento" className="btn btn--dark">Ver equipamiento</a>
+      <div className="co__main">
+        {head}
+        <div className="empty-state">
+          <strong>Tu carrito está vacío.</strong>
+          <p><a href="/equipamiento" className="btn btn--dark">Ver equipamiento</a></p>
         </div>
       </div>
     );
   }
 
   const issues = quote?.issues ?? [];
-  const err = (key: string) =>
-    errors[key] ? <span className="co-field__error" id={`err-${key}`} role="alert">{errors[key]}</span> : null;
-  const field = (key: keyof Form, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, errKey = String(key)) => (
-    <label className="co-field">
-      <span>{label}</span>
-      <input
-        value={String(form[key])}
-        onChange={(e) => set(key, e.target.value as never)}
-        aria-invalid={Boolean(errors[errKey])}
-        aria-describedby={errors[errKey] ? `err-${errKey}` : undefined}
-        {...props}
-      />
-      {err(errKey)}
-    </label>
+  const lead = quote?.leadDays ?? 0;
+  const ship = shippingPromise(date, config, lead);
+  const ready = pickupPromise(date, config, lead);
+  const shipPrice = quote && isFreeShipping(quote.subtotal, config) ? 0 : shipping?.flatRate ?? 0;
+  const count = state.lines.reduce((n, l) => n + l.quantity, 0);
+  const imageOf = (productId: string) => state.lines.find((l) => l.productId === productId)?.image ?? null;
+
+  const err = (key: string) => (errors[key] ? <span className="field__error" id={`err-${key}`} role="alert">{errors[key]}</span> : null);
+  const input = (key: "email" | "phone" | "name" | "taxId" | "company", errKey: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <input value={form[key]} onChange={(e) => patch({ [key]: e.target.value })} aria-invalid={Boolean(errors[errKey])} aria-describedby={errors[errKey] ? `err-${errKey}` : undefined} {...props} />
+  );
+
+  const summary = quote && (
+    <OrderSummary
+      title="Tu pedido"
+      lines={quote.lines.map((l) => ({
+        name: l.name, brand: l.brand, variant: [l.color, l.size && `Talla ${l.size}`].filter(Boolean).join(" · ") || null,
+        quantity: l.quantity, total: l.lineTotal, image: l.image ?? imageOf(l.productId),
+      }))}
+      subtotal={quote.subtotal}
+      shipping={quote.shipping}
+      shippingLabel={delivery === "pickup" ? `Recogida en ${SITE.address.city}` : `Envío a ${shipping?.zones}`}
+      tax={quote.taxAmount}
+      total={quote.total}
+      date={delivery === "pickup" ? ready && `Listo para recoger ${readyText(ready, date)}` : ship && `Llega ${betweenDays(ship.from, ship.to)}`}
+    >
+      {issues.length > 0 && (
+        <div className="notice notice--error co__issues" role="alert">
+          {issues.map((i) => {
+            const line = state.lines[i.index];
+            return (
+              <p key={`${i.index}-${i.code}`}>
+                <b>{line?.name ?? "Artículo"}:</b> {i.message}{" "}
+                {line && (i.code === "insufficient_stock" && i.available > 0
+                  ? <button type="button" className="link" onClick={() => cart.setQuantity(line.lineId, i.available)}>Dejar {i.available}</button>
+                  : <button type="button" className="link" onClick={() => cart.remove(line.lineId)}>Quitar</button>)}
+              </p>
+            );
+          })}
+        </div>
+      )}
+    </OrderSummary>
   );
 
   return (
-    <form className="cart checkout" onSubmit={submit} noValidate>
-      <div className="checkout__main">
-        <fieldset className="co-section" disabled={busy}>
-          <legend>1. Tus datos</legend>
-          <div className="co-grid">
-            {field("name", "Nombre y apellidos", { autoComplete: "name", required: true }, "customer.name")}
-            {field("email", "Email", { type: "email", autoComplete: "email", required: true }, "customer.email")}
-            {field("phone", "Teléfono (opcional)", { type: "tel", autoComplete: "tel" }, "customer.phone")}
+    <form className="co" ref={root} onSubmit={submit} noValidate>
+      <div className="co__main">
+        {head}
+        <p className="co__intro">
+          {shipping && `Enviamos a toda la ${shipping.zones}`}{shipping && config.pickupInStore && " o lo recoges en Ávila"}. Puedes pagar con {listOf(config.paymentMethods.map((m, i) => (i ? m : m.toLowerCase())))}. No hace falta crear una cuenta.
+        </p>
+        <details className="co__mini">
+          <summary><span><Icon name="cart" size={18} /> Ver mi pedido ({count}) <Icon name="chevron-down" size={14} /></span><b>{quote ? formatPrice(quote.total) : "…"}</b></summary>
+          {summary}
+        </details>
+
+        <fieldset disabled={busy}>
+          <legend><i>1</i>Tus datos</legend>
+          <div className="fields fields--stack">
+            <label className="field">Email
+              {input("email", "customer.email", { type: "email", autoComplete: "email", inputMode: "email" })}
+              {err("customer.email") ?? <small>Aquí te mandamos la confirmación y el seguimiento.</small>}
+            </label>
+            <label className="field">Teléfono
+              {input("phone", "customer.phone", { type: "tel", autoComplete: "tel" })}
+              {err("customer.phone") ?? <small>{delivery === "pickup" ? "Por si tenemos que llamarte por tu pedido." : "Solo lo usa el repartidor para avisarte."}</small>}
+            </label>
           </div>
         </fieldset>
 
-        <fieldset className="co-section" disabled={busy}>
-          <legend>2. Entrega</legend>
-          <div className="co-options" role="radiogroup">
-            {deliveryOptions.map((o) => (
-              <label key={o.id} className={`co-option${delivery === o.id ? " is-active" : ""}`}>
-                <input type="radio" name="delivery" value={o.id} checked={delivery === o.id} onChange={() => setDelivery(o.id)} />
-                <span className="co-option__body">
-                  <strong>{o.label}</strong>
-                  <small>{o.description}</small>
-                </span>
-                <span className="co-option__price">
-                  {o.price === 0 ? "Gratis" : formatPrice(o.price)}
-                  {o.freeFrom != null && <small>Gratis desde {formatPrice(o.freeFrom)}</small>}
-                </span>
+        <fieldset disabled={busy}>
+          <legend><i>2</i>Entrega</legend>
+          <div className="co__opts" role="radiogroup" aria-label="Cómo lo quieres recibir">
+            {shipping && (
+              <label className="radio-card">
+                <input type="radio" name="delivery" checked={delivery === "shipping"} onChange={() => setDelivery("shipping")} />
+                <span><b>Envío a domicilio</b><small>{ship && capital(betweenDays(ship.from, ship.to))}</small></span>
+                <b className={shipPrice === 0 ? "is-ok" : ""}>{shipPrice === 0 ? "Gratis" : formatPrice(shipPrice)}</b>
               </label>
-            ))}
+            )}
+            {config.pickupInStore && (
+              <label className="radio-card">
+                <input type="radio" name="delivery" checked={delivery === "pickup"} onChange={() => setDelivery("pickup")} />
+                <span><b>Recoger en la tienda de Ávila</b><small>{ready && `Listo ${readyText(ready, date)}. `}Te avisamos por email</small></span>
+                <b className="is-ok">Gratis</b>
+              </label>
+            )}
           </div>
+          {lead > 0 && <p className="notice co__lead">Un artículo lo pedimos a la marca para ti, por eso tarda más. Sale en {lead} {lead === 1 ? "día laborable" : "días laborables"}.</p>}
           {err("deliveryMethod")}
 
-          {delivery === "shipping" && shippingOption && (
-            <div className="co-grid">
-              {field("line1", "Dirección", { autoComplete: "address-line1", required: true }, "address.line1")}
-              {field("line2", "Piso, puerta… (opcional)", { autoComplete: "address-line2" }, "address.line2")}
-              {field("postalCode", "Código postal", { autoComplete: "postal-code", inputMode: "numeric", required: true }, "address.postalCode")}
-              {field("city", "Ciudad", { autoComplete: "address-level2", required: true }, "address.city")}
-              {field("province", "Provincia", { autoComplete: "address-level1", required: true }, "address.province")}
-              <label className="co-field">
-                <span>País</span>
-                <select value={form.country} onChange={(e) => set("country", e.target.value)} autoComplete="country">
-                  {shippingOption.countries.map((c) => (
-                    <option key={c} value={c}>{countryName(c)}</option>
-                  ))}
-                </select>
-                {err("address.country")}
-              </label>
+          {delivery === "pickup" && (
+            <div className="co__store">
+              {storePhoto && <img src={storePhoto} alt="Fachada de la tienda" loading="lazy" />}
+              <div>
+                <b>{SITE.name}</b>
+                <p>{SITE.address.street} · {SITE.address.postalCode} {SITE.address.city}<br />{SITE.scheduleShort}</p>
+                <p className="is-muted">Trae el número de pedido y tu DNI. Te lo guardamos {pickup.holdDays} días. Si algo no te vale, lo cambiamos allí mismo.</p>
+              </div>
             </div>
           )}
-          {err("address")}
+
+          <div className="fields fields--stack">
+            <label className="field full">Nombre y apellidos
+              {input("name", "customer.name", { autoComplete: "name", maxLength: 120 })}
+              {err("customer.name")}
+            </label>
+            {delivery === "shipping" && (
+              <>
+                <AddressFields value={form} onChange={patch} errors={errors} prefix="address" onPickup={config.pickupInStore ? () => setDelivery("pickup") : undefined} />
+                <label className="field full">Indicaciones para el repartidor (opcional)
+                  <input value={form.notes} maxLength={300} placeholder="Portal, portería, horario…" onChange={(e) => patch({ notes: e.target.value })} />
+                </label>
+              </>
+            )}
+          </div>
         </fieldset>
 
-        <fieldset className="co-section" disabled={busy}>
-          <legend>3. Notas del pedido (opcional)</legend>
-          <label className="co-field co-field--full">
-            <span className="sr-only">Notas del pedido</span>
-            <textarea value={form.notes} maxLength={500} rows={3} onChange={(e) => set("notes", e.target.value)} placeholder="Indicaciones para la entrega, horario…" />
-            {err("notes")}
+        <fieldset disabled={busy}>
+          <legend><i>3</i>Factura</legend>
+          <label className="check">
+            <input type="checkbox" checked={form.invoice} onChange={(e) => patch({ invoice: e.target.checked })} />
+            <span>Necesito factura a nombre de una empresa o autónomo</span>
           </label>
+          {form.invoice && (
+            <div className="fields fields--stack co__bill">
+              <label className="field">NIF o CIF
+                {input("taxId", "billing.taxId", { autoCapitalize: "characters", maxLength: 20 })}
+                {err("billing.taxId")}
+              </label>
+              <label className="field">Nombre o razón social
+                {input("company", "billing.name", { autoComplete: "organization", maxLength: 120 })}
+                {err("billing.name")}
+              </label>
+              {delivery === "shipping" && (
+                <label className="check full">
+                  <input type="checkbox" checked={form.sameAddress} onChange={(e) => patch({ sameAddress: e.target.checked })} />
+                  <span>La dirección fiscal es la misma que la de entrega</span>
+                </label>
+              )}
+              {(delivery === "pickup" || !form.sameAddress) && (
+                <AddressFields
+                  value={{ postalCode: form.billPostalCode, city: form.billCity, line1: form.billLine1 }}
+                  onChange={(p) => patch({ ...(p.postalCode !== undefined && { billPostalCode: p.postalCode }), ...(p.city !== undefined && { billCity: p.city }), ...(p.line1 !== undefined && { billLine1: p.line1 }) })}
+                  errors={errors} prefix="billing" lineLabel="Dirección fiscal" delivery={false}
+                />
+              )}
+            </div>
+          )}
         </fieldset>
+
+        <div className="co__end">
+          <label className="check">
+            <input type="checkbox" checked={form.acceptTerms} onChange={(e) => patch({ acceptTerms: e.target.checked })} disabled={busy} aria-invalid={Boolean(errors.acceptTerms)} />
+            <span>He leído y acepto las <a href="/condiciones-venta" target="_blank" rel="noopener">condiciones de venta</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>.</span>
+          </label>
+          {err("acceptTerms")}
+          {quoteError && <p className="notice notice--error" role="alert">{quoteError}</p>}
+          {message && <p className="notice notice--error" role="alert">{message}</p>}
+          <button type="submit" className="btn btn--accent btn--block co__pay" disabled={busy || !quote || issues.length > 0}>
+            <Icon name="lock" size={18} /> {busy ? "Conectando con el pago seguro…" : quote ? `Pagar ${formatPrice(quote.total)}` : "Pagar"}
+          </button>
+          <p className="is-muted">Al pulsar, haces un pedido con obligación de pago. Pagas en la página segura de Stripe: MOTOKASS nunca ve tu tarjeta. Te guardamos los artículos {config.checkoutReservationMinutes} minutos.</p>
+          <a className="notice notice--ok co__help" href={helpUrl} target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="checkout">
+            <Icon name="whatsapp" size={20} /> <span>¿Algo no va bien? Escríbenos y te ayudamos a terminar el pedido.</span>
+          </a>
+        </div>
       </div>
 
-      <aside className="cart__summary" aria-label="Resumen del pedido">
-        <h2>Resumen</h2>
-        {!quote && !quoteError && <p className="cart__note" aria-busy="true">Comprobando precios y stock…</p>}
-        {quoteError && <p className="cart__error" role="alert">{quoteError}</p>}
-
-        {quote && (
-          <>
-            <ul className="co-lines">
-              {quote.lines.map((l) => (
-                <li key={`${l.productId}-${l.color}-${l.size}`}>
-                  <span>
-                    {l.quantity} × {l.brand} {l.name}
-                    {(l.color || l.size) && <small>{[l.color, l.size && `Talla ${l.size}`].filter(Boolean).join(" · ")}</small>}
-                  </span>
-                  <strong>{formatPrice(l.lineTotal)}</strong>
-                </li>
-              ))}
-            </ul>
-
-            {issues.length > 0 && (
-              <div className="co-issues" role="alert">
-                {issues.map((i) => {
-                  const line = state.lines[i.index];
-                  return (
-                    <p key={`${i.index}-${i.code}`}>
-                      <strong>{line ? `${line.brand} ${line.name}` : "Producto"}:</strong> {i.message}{" "}
-                      {line && i.code === "insufficient_stock" && i.available > 0 ? (
-                        <button type="button" onClick={() => cart.setQuantity(line.lineId, i.available)}>Ajustar a {i.available}</button>
-                      ) : line ? (
-                        <button type="button" onClick={() => cart.remove(line.lineId)}>Quitar</button>
-                      ) : null}
-                    </p>
-                  );
-                })}
-              </div>
-            )}
-
-            <dl>
-              <div>
-                <dt>Subtotal</dt>
-                <dd>{formatPrice(quote.subtotal)}</dd>
-              </div>
-              <div>
-                <dt>{delivery === "pickup" ? "Recogida en tienda" : "Envío"}</dt>
-                <dd>{quote.shipping == null ? "—" : quote.shipping === 0 ? "Gratis" : formatPrice(quote.shipping)}</dd>
-              </div>
-              <div className="cart__total">
-                <dt>Total</dt>
-                <dd>{formatPrice(quote.total)}</dd>
-              </div>
-            </dl>
-            <p className="cart__tax">
-              {pricesIncludeTax
-                ? quote.taxAmount != null
-                  ? `IVA incluido (${formatPrice(quote.taxAmount)}).`
-                  : "IVA incluido."
-                : quote.taxAmount != null
-                  ? `Incluye ${formatPrice(quote.taxAmount)} de IVA.`
-                  : ""}
-            </p>
-          </>
-        )}
-
-        <label className="co-terms">
-          <input type="checkbox" checked={form.acceptTerms} onChange={(e) => set("acceptTerms", e.target.checked)} disabled={busy} />
-          <span>
-            He leído y acepto las <a href={termsUrl} target="_blank" rel="noopener">condiciones de venta</a> y la{" "}
-            <a href={privacyUrl} target="_blank" rel="noopener">política de privacidad</a>.
-          </span>
-        </label>
-        {err("acceptTerms")}
-
-        <button type="submit" className="btn btn--accent btn--block cart__cta" disabled={busy || !quote || issues.length > 0}>
-          {busy ? "Conectando con el pago seguro…" : quote ? `Pagar ${formatPrice(quote.total)}` : "Pagar"}
-        </button>
-        <p className="cart__note">
-          Pago seguro con Stripe. No guardamos los datos de tu tarjeta. Reservamos tus productos mientras completas el pago.
-        </p>
-        {formError && <p className="cart__error" role="alert">{formError}</p>}
-        <a href="/carrito" className="link-arrow cart__continue">
-          <Icon name="chevron-left" size={14} /> Volver al carrito
-        </a>
+      <aside className="card card--soft co__aside" aria-label="Resumen del pedido">
+        {summary ?? <p className="is-muted" aria-busy="true">{quoteError ?? "Comprobando precios y stock…"}</p>}
+        <ul className="co__trust">
+          {returns && <li><Icon name="return" size={17} /> {returns.days} días para cambiar o devolver</li>}
+          <li><Icon name="shield" size={17} /> 3 años de garantía legal</li>
+          <li><Icon name="store" size={17} /> Tienda física en {SITE.address.city}</li>
+        </ul>
       </aside>
     </form>
   );

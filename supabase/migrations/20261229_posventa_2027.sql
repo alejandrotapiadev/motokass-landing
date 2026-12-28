@@ -53,6 +53,20 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- El checkout también necesita saber qué artículos se piden a la marca.
+CREATE OR REPLACE FUNCTION get_checkout_catalog(p_product_ids UUID[]) RETURNS JSONB AS $$
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'id', p.id, 'name', p.name, 'brand', p.brand, 'sku', p.sku, 'price', p.price,
+    'stock', p.stock, 'active', p.active, 'images', to_jsonb(p.images), 'lead_days', p.supplier_lead_days,
+    'variants', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('id', v.id, 'sku', v.sku, 'color', v.color,
+                                          'size', v.size, 'stock', v.stock, 'price', v.price))
+        FROM equipment_variants v WHERE v.product_id = p.id), '[]'::JSONB)
+  )), '[]'::JSONB)
+  FROM equipment_products p
+  WHERE p.id = ANY(p_product_ids);
+$$ LANGUAGE sql STABLE;
+
 -- Texto comparable: sin tildes ni mayúsculas
 CREATE OR REPLACE FUNCTION _plain(t TEXT) RETURNS TEXT AS $$
   SELECT translate(lower(COALESCE(t, '')), 'áàäâéèëêíìïîóòöôúùüûñç', 'aaaaeeeeiiiioooouuuunc');

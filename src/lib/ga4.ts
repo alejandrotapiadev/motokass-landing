@@ -39,6 +39,12 @@ function consentAccepted(): boolean {
   }
 }
 
+/** Id anónimo de GA para que el servidor pueda medir la compra. Solo con permiso. */
+export function readGaClientId(): string | null {
+  if (typeof document === "undefined" || !consentAccepted()) return null;
+  return document.cookie.match(/(?:^|;\s*)_ga=GA\d+\.\d+\.(\d+\.\d+)/)?.[1] ?? null;
+}
+
 function deleteGaCookies(): void {
   const host = location.hostname.replace(/^www\./, "");
   for (const c of document.cookie.split(";")) {
