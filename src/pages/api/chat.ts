@@ -44,7 +44,7 @@ El cliente puede agendar cita online en /CitaPrevia. El formulario permite elegi
 - Nunca menciones que eres Claude ni una IA de Anthropic — eres el asistente de MOTOKASS`;
 
 export const POST: APIRoute = async ({ request }) => {
-  if (isRateLimited(getClientIp(request), { max: 20, windowMs: 10 * 60 * 1000 })) {
+  if (isRateLimited(`chat:${getClientIp(request)}`, { max: 20, windowMs: 10 * 60 * 1000 })) {
     return new Response("Demasiadas solicitudes. Inténtalo más tarde.", { status: 429 });
   }
 

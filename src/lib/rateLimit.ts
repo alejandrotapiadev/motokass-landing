@@ -16,14 +16,16 @@ interface RateLimitOptions {
 }
 
 /**
- * Devuelve `true` si la IP ha superado el límite, `false` si puede continuar.
+ * Devuelve `true` si la clave ha superado el límite, `false` si puede continuar.
+ * La clave empieza por el nombre del formulario (`contacto:1.2.3.4`): con la IP
+ * sola compartirían contador y usar uno bloquearía los demás.
  */
-export function isRateLimited(ip: string, opts: RateLimitOptions): boolean {
+export function isRateLimited(clave: string, opts: RateLimitOptions): boolean {
   const now = Date.now();
-  const bucket = store.get(ip);
+  const bucket = store.get(clave);
 
   if (!bucket || now > bucket.resetAt) {
-    store.set(ip, { count: 1, resetAt: now + opts.windowMs });
+    store.set(clave, { count: 1, resetAt: now + opts.windowMs });
     return false;
   }
 
@@ -34,8 +36,8 @@ export function isRateLimited(ip: string, opts: RateLimitOptions): boolean {
 }
 
 /** Olvida los intentos de una clave, p. ej. tras un acceso correcto. */
-export function resetRateLimit(ip: string): void {
-  store.delete(ip);
+export function resetRateLimit(clave: string): void {
+  store.delete(clave);
 }
 
 /** Extrae la IP real teniendo en cuenta los headers de Vercel/proxies */
