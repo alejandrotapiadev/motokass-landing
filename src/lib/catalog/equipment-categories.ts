@@ -326,10 +326,10 @@ export function sizeGroupOf(category: string, size: string): SizeGroup {
   return "ropa";
 }
 
-export const SIZE_GROUPS: { key: SizeGroup; label: string; param: string; scale: string[] }[] = [
-  { key: "ropa", label: "Talla de ropa y casco", param: "talla", scale: APPAREL_SIZES },
-  { key: "pantalon", label: "Talla de pantalón", param: "pantalon", scale: PANTS_SIZES },
-  { key: "bota", label: "Talla de bota", param: "bota", scale: BOOT_SIZES },
+export const SIZE_GROUPS: { key: SizeGroup; label: string; param: string }[] = [
+  { key: "ropa", label: "Talla de ropa y casco", param: "talla" },
+  { key: "pantalon", label: "Talla de pantalón", param: "pantalon" },
+  { key: "bota", label: "Talla de bota", param: "bota" },
 ];
 
 export function getCategory(slug: string): EquipmentCategory | undefined {

@@ -4,10 +4,17 @@
  * estas variables no llevan prefijo PUBLIC_.
  */
 import Stripe from "stripe";
-import { createOrdersRepo, supabaseRpc, type OrdersRepo } from "./orders-repo";
+import { createOrdersRepo, isMissingInDb, type OrdersRepo, type RpcCaller } from "./orders-repo";
 import { stripeGateway, type PaymentGateway } from "./stripe-checkout";
-import { sendOrderEmails, type EmailSender } from "./order-emails";
+import { createAftersalesRepo, type AftersalesRepo } from "./aftersales-repo";
+import { afterPayment, afterRefund, type AfterPaymentDeps } from "./after-payment";
+import type { TaskDeps } from "./daily-tasks";
+import { measurePurchase } from "./measure";
+import type { EmailLinks, EmailSender } from "./order-emails";
+import { orderLink, orderSecret } from "./order-access";
 import type { WebhookDeps } from "./stripe-webhook";
+
+import { getRpc } from "../db";
 
 export { isOnlineCheckoutReady } from "./readiness";
 
@@ -20,13 +27,26 @@ function getStripe(): Stripe {
   return stripe;
 }
 
+async function requireRpc(): Promise<RpcCaller> {
+  const rpc = await getRpc();
+  if (!rpc) throw new Error("Supabase no configurado");
+  return rpc;
+}
+
 let repo: OrdersRepo | null = null;
 export async function getOrdersRepo(): Promise<OrdersRepo> {
   if (!repo) {
-    const { default: supabase } = await import("../supabase");
-    repo = createOrdersRepo(supabaseRpc(supabase));
+    repo = createOrdersRepo(await requireRpc());
   }
   return repo;
+}
+
+let aftersales: AftersalesRepo | null = null;
+export async function getAftersalesRepo(): Promise<AftersalesRepo> {
+  if (!aftersales) {
+    aftersales = createAftersalesRepo(await requireRpc());
+  }
+  return aftersales;
 }
 
 export function getPaymentGateway(): PaymentGateway {
@@ -41,24 +61,50 @@ export const sendWithResend: EmailSender = async (msg) => {
     subject: msg.subject,
     html: msg.html,
     replyTo: msg.replyTo,
+    ...(msg.attachments?.length && { attachments: msg.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content) })) }),
   });
   if (error) throw new Error(error.message);
 };
 
-export async function getWebhookDeps(): Promise<WebhookDeps> {
+/** Buzón de la tienda que recibe pedidos, cambios y desistimientos. */
+export const storeEmail = (): string => env.STORE_ORDERS_EMAIL || env.TALLER_EMAIL || env.RESEND_FROM!;
+
+/** Enlaces de los emails: llevan al cliente a su pedido sin contraseña. */
+export function emailLinks(siteUrl: string): EmailLinks {
+  return { siteUrl, order: (id, page) => orderLink(id, siteUrl, orderSecret(), page ? `/mi-pedido/${page}` : "/mi-pedido") };
+}
+
+export async function getAfterPaymentDeps(siteUrl: string): Promise<AfterPaymentDeps> {
+  return {
+    repo: await getOrdersRepo(),
+    aftersales: await getAftersalesRepo(),
+    send: sendWithResend,
+    storeEmail: storeEmail(),
+    links: emailLinks(siteUrl),
+    measure: measurePurchase,
+  };
+}
+
+/** Tareas diarias y avisos de stock. null si no hay base de datos. */
+export async function getTaskDeps(request: Request): Promise<TaskDeps | null> {
+  const rpc = await getRpc();
+  if (!rpc) return null;
+  return { rpc, orders: await getOrdersRepo(), aftersales: await getAftersalesRepo(), send: sendWithResend, storeEmail: storeEmail(), links: emailLinks(getSiteUrl(request)) };
+}
+
+export async function getWebhookDeps(siteUrl: string): Promise<WebhookDeps> {
   const secret = env.STRIPE_WEBHOOK_SECRET;
   if (!secret) throw new Error("STRIPE_WEBHOOK_SECRET no configurada");
-  const orders = await getOrdersRepo();
+  const deps = await getAfterPaymentDeps(siteUrl);
   const client = getStripe();
   return {
-    repo: orders,
+    repo: deps.repo,
     verify: (rawBody, signature) => client.webhooks.constructEventAsync(rawBody, signature, secret),
-    notifyPaid: (orderId) =>
-      sendOrderEmails(orderId, {
-        repo: orders,
-        send: sendWithResend,
-        storeEmail: env.STORE_ORDERS_EMAIL || env.TALLER_EMAIL || env.RESEND_FROM!,
-      }),
+    notifyPaid: (orderId) => afterPayment(orderId, deps),
+    notifyRefunded: (orderId, cents) => afterRefund(orderId, cents, deps.aftersales).catch((e: Error) => {
+      // El reembolso ya está anotado: la rectificativa se puede emitir desde el panel
+      if (!isMissingInDb(e)) throw e;
+    }),
   };
 }
 
@@ -87,6 +133,9 @@ export function isSameOrigin(request: Request): boolean {
   if (env.SITE_URL) allowed.add(new URL(env.SITE_URL).origin);
   return allowed.has(origin);
 }
+
+/** Vercel Cron manda `Authorization: Bearer <CRON_SECRET>`. */
+export const isCron = (request: Request): boolean => Boolean(env.CRON_SECRET) && request.headers.get("authorization") === `Bearer ${env.CRON_SECRET}`;
 
 export async function readJson(request: Request, maxBytes = 32_000): Promise<unknown> {
   const text = await request.text();

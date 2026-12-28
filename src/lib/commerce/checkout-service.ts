@@ -21,7 +21,7 @@ import {
   shippingCentsFor,
   toCents,
 } from "./pricing";
-import { type DeliveryMethod, type StoreConfig, getDeliveryOptions, isOnlineCheckoutConfigured, isPostalCodeServed } from "./store-config";
+import { type DeliveryMethod, type StoreConfig, getDeliveryOptions, isOnlineCheckoutConfigured, isPostalCodeServed, needsFullInvoice } from "./store-config";
 import { type PaymentGateway, buildCheckoutSessionParams } from "./stripe-checkout";
 
 export interface CheckoutDeps {
@@ -47,6 +47,7 @@ export const MESSAGES = {
   country: "Por ahora no enviamos a este país.",
   zone: "Por ahora solo enviamos a la Península. Puedes elegir recogida en tienda o escribirnos por WhatsApp.",
   delivery: "Elige un método de entrega disponible.",
+  billing: "Este pedido necesita factura con tus datos: indica tu NIF y tu dirección fiscal.",
 } as const;
 
 const fail = (status: number, error: string, extra: Partial<Extract<ServiceResult<never>, { ok: false }>> = {}) =>
@@ -193,6 +194,10 @@ export async function startCheckout(
   const shippingCents = shippingCentsFor(req.deliveryMethod, subtotalCents, config);
   if (shippingCents == null) return fail(400, MESSAGES.delivery);
   const totals = computeCheckoutTotals(lines, shippingCents, config);
+
+  if (!req.billing && needsFullInvoice(fromCents(totals.totalCents), config)) {
+    return fail(400, MESSAGES.billing, { fields: { "billing.taxId": MESSAGES.billing } });
+  }
 
   const now = deps.now?.() ?? Date.now();
   const token = randomBytes(32).toString("hex");

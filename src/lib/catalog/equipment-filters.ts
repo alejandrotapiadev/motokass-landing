@@ -3,6 +3,7 @@
  * Las facetas se calculan a partir de los productos + la config de categoría,
  * así que funcionan igual para cualquier categoría, uso o marca nueva.
  */
+import { compareSizes } from "./sizes";
 import type { EquipmentProduct } from "./types";
 import { SIZE_GROUPS, sizeGroupOf, type FilterOption, type SizeGroup } from "./equipment-categories";
 
@@ -163,10 +164,10 @@ export function computeFacets(
 
   const inStock: Record<SizeGroup, Set<string>> = { ropa: new Set(), pantalon: new Set(), bota: new Set() };
   for (const p of products) for (const s of p.sizes) if (sizeInStock(p, s)) inStock[sizeGroupOf(p.category, s)].add(s);
-  const sizeGroups = SIZE_GROUPS.map(({ key, label, scale }) => ({
+  const sizeGroups = SIZE_GROUPS.map(({ key, label }) => ({
     key,
     label,
-    sizes: [...scale.filter((s) => inStock[key].has(s)), ...[...inStock[key]].filter((s) => !scale.includes(s)).sort()],
+    sizes: [...inStock[key]].sort(compareSizes),
   })).filter((g) => g.sizes.length > 0);
 
   const colorMap = new Map<string, string | null | undefined>();

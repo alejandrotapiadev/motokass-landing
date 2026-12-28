@@ -45,6 +45,12 @@ function fakeGateway() {
       const id = `cs_test_${g.created.length}`;
       return { id, url: `https://checkout.stripe.com/c/pay/${id}` };
     },
+    async refund(_pi: string, _cents: number, key: string) {
+      return { id: `re_${key}` };
+    },
+    async recentActivity() {
+      return { sessions: [], refunds: [] };
+    },
     async expireCheckoutSession(id: string) {
       g.expired.push(id);
       return "expired" as const;
@@ -180,6 +186,15 @@ describe("startCheckout (/api/checkout)", () => {
     const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM orders");
     expect(rows[0].n).toBe(0);
     expect(gateway.created).toHaveLength(0);
+  });
+
+  it("un pedido de más de 3.000 € necesita datos de factura", async () => {
+    const { productId } = await seedProduct(db, { slug: "caro", price: 1600, stock: 5 });
+    const item = [{ productId, sku: null, color: null, size: null, quantity: 2 }];
+    expect(await startCheckout(request(item), deps)).toMatchObject({ ok: false, status: 400, fields: { "billing.taxId": expect.stringContaining("NIF") } });
+    const billing = { name: "Taller SL", taxId: "B05123450", line1: "Calle Mayor 1", city: "Ávila", postalCode: "05001", province: "Ávila", country: "ES" as const };
+    const r = await startCheckout(request(item, { billing }), deps);
+    expect(r).toMatchObject({ ok: true });
   });
 
   it("no funciona si el pago online no está configurado", async () => {

@@ -294,11 +294,14 @@ CREATE OR REPLACE FUNCTION _reserved_units(p_product_id UUID, p_variant_id UUID)
   ), 0))::INTEGER;
 $$ LANGUAGE sql STABLE;
 
--- Unidades de una línea que aún no están en otra solicitud viva
+-- Unidades de una línea que aún no están en otra solicitud viva. Un
+-- desistimiento con otro email no cuenta hasta que la tienda lo atiende: si no,
+-- cualquiera que acierte un número de pedido bloquearía las devoluciones ajenas.
 CREATE OR REPLACE FUNCTION _returnable_units(p_item_id UUID) RETURNS INTEGER AS $$
   SELECT i.quantity - COALESCE((
     SELECT SUM(r.quantity)::INTEGER FROM return_items r JOIN return_requests q ON q.id = r.request_id
      WHERE r.order_item_id = i.id AND q.status NOT IN ('rejected','cancelled') AND q.kind <> 'problem'
+       AND (q.kind <> 'withdrawal' OR q.email_matches OR q.status <> 'requested')
   ), 0) FROM order_items i WHERE i.id = p_item_id;
 $$ LANGUAGE sql STABLE;
 
@@ -444,6 +447,12 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION mark_withdrawal_receipt(p_id UUID) RETURNS VOID AS $$
   UPDATE return_requests SET receipt_sent_at = NOW() WHERE id = p_id;
 $$ LANGUAGE sql VOLATILE;
+
+-- Justificantes que no salieron (Resend caído): los reintenta la tarea diaria.
+CREATE OR REPLACE FUNCTION withdrawals_without_receipt() RETURNS JSONB AS $$
+  SELECT COALESCE(jsonb_agg(id ORDER BY created_at), '[]'::JSONB) FROM return_requests
+   WHERE kind = 'withdrawal' AND receipt_sent_at IS NULL AND created_at > NOW() - INTERVAL '30 days';
+$$ LANGUAGE sql STABLE;
 
 CREATE OR REPLACE FUNCTION get_return_request(p_id UUID) RETURNS JSONB AS $$
   SELECT _return_json(r) FROM return_requests r WHERE r.id = p_id;
@@ -834,11 +843,12 @@ $$ LANGUAGE sql STABLE;
 CREATE OR REPLACE FUNCTION orders_due_review(p_days INTEGER DEFAULT 7, p_limit INTEGER DEFAULT 40) RETURNS JSONB AS $$
   SELECT COALESCE(jsonb_agg(x.id), '[]'::JSONB) FROM (
     SELECT o.id FROM orders o
-     WHERE o.status IN ('paid','completed') AND o.payment_status = 'paid'
+     WHERE o.status IN ('paid','completed') AND o.payment_status IN ('paid','partially_refunded')
        AND COALESCE(o.delivered_at, CASE WHEN o.fulfillment_status = 'shipped' THEN o.shipped_at + INTERVAL '4 days' END)
            BETWEEN NOW() - INTERVAL '45 days' AND NOW() - make_interval(days => p_days)
        AND NOT EXISTS (SELECT 1 FROM order_notices n WHERE n.order_id = o.id AND n.kind = 'review')
-       AND NOT EXISTS (SELECT 1 FROM return_requests r WHERE r.order_id = o.id AND r.status <> 'cancelled')
+       -- Con un cambio a medias se espera; ya cerrado se pide igual, acabase bien o mal
+       AND NOT EXISTS (SELECT 1 FROM return_requests r WHERE r.order_id = o.id AND r.status IN ('requested','label_sent','received'))
        AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.product_id IS NOT NULL)
      ORDER BY o.delivered_at NULLS LAST LIMIT LEAST(GREATEST(COALESCE(p_limit, 40), 1), 100)
   ) x;
@@ -870,7 +880,7 @@ BEGIN
     'product_reviews_recalc()', 'submit_review(jsonb)', 'get_product_reviews(uuid, integer)', 'list_reviewed_items(uuid)',
     'admin_list_reviews(text, integer, integer)', 'admin_moderate_review(uuid, text, text, text)', 'next_return_number()',
     '_reserved_units(uuid, uuid)', '_returnable_units(uuid)', '_return_json(return_requests)', 'create_return_request(jsonb)',
-    'create_withdrawal(jsonb)', 'mark_withdrawal_receipt(uuid)', 'get_return_request(uuid)', 'list_order_returns(uuid)',
+    'create_withdrawal(jsonb)', 'mark_withdrawal_receipt(uuid)', 'withdrawals_without_receipt()', 'get_return_request(uuid)', 'list_order_returns(uuid)',
     'admin_list_returns(text, text, integer, integer)', 'admin_update_return(uuid, text, jsonb)', 'invoices_immutable()', '_next_invoice(text)',
     'issue_invoice(jsonb)', 'issue_rectifying_invoice(uuid, text, numeric, text)', 'get_order_invoices(uuid)',
     'admin_list_invoices(date, date, integer, integer)', 'admin_list_orders(text, integer, integer, text)', 'admin_prepare_order(uuid, text, text)',

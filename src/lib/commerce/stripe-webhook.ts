@@ -16,8 +16,10 @@ export interface WebhookDeps {
   repo: OrdersRepo;
   /** Verifica la firma y construye el evento; lanza si no es válida. */
   verify: (rawBody: string, signature: string) => Promise<Stripe.Event>;
-  /** Emails de pedido pagado (idempotente). */
+  /** Factura, emails y medición del pedido pagado (idempotente). */
   notifyPaid: (orderId: string) => Promise<unknown>;
+  /** Factura rectificativa por el total devuelto hasta ahora (idempotente). */
+  notifyRefunded?: (orderId: string, refundedCents: number) => Promise<unknown>;
 }
 
 export interface WebhookResponse {
@@ -29,7 +31,8 @@ function orderIdFromSession(s: Stripe.Checkout.Session): string | null {
   return s.metadata?.order_id || s.client_reference_id || null;
 }
 
-async function confirmAndNotify(s: Stripe.Checkout.Session, deps: WebhookDeps) {
+/** Marca el pedido como pagado y avisa. También la usa la conciliación diaria. */
+export async function applyPaidSession(s: Stripe.Checkout.Session, deps: WebhookDeps): Promise<"paid" | "ignored" | "unknown_order"> {
   const orderId = orderIdFromSession(s);
   if (!orderId) return "ignored";
   try {
@@ -58,7 +61,7 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
     case "checkout.session.completed": {
       const s = event.data.object;
       if (s.payment_status === "paid" || s.payment_status === "no_payment_required") {
-        return confirmAndNotify(s, deps);
+        return applyPaidSession(s, deps);
       }
       // Método asíncrono (p.ej. SEPA): el resultado llegará en async_payment_*
       const orderId = orderIdFromSession(s);
@@ -68,7 +71,7 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
     }
 
     case "checkout.session.async_payment_succeeded":
-      return confirmAndNotify(event.data.object, deps);
+      return applyPaidSession(event.data.object, deps);
 
     case "checkout.session.async_payment_failed": {
       const orderId = orderIdFromSession(event.data.object);
@@ -102,6 +105,7 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       const pi = idOf(charge.payment_intent);
       if (!pi) return "ignored";
       const r = await deps.repo.recordRefund(pi, charge.amount_refunded);
+      if (r.orderId) await deps.notifyRefunded?.(r.orderId, charge.amount_refunded);
       return r.found ? (r.full ? "refunded" : "partially_refunded") : "ignored";
     }
 

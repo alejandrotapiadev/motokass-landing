@@ -30,6 +30,9 @@ export interface ShippingPolicy {
 /** Códigos postales de España fuera de la Península. */
 export const NON_PENINSULAR_ES_PREFIXES = ["07", "35", "38", "51", "52"];
 
+/** Por encima del límite legal del ticket (RD 1619/2012, art. 4) la factura lleva los datos del cliente. */
+export const needsFullInvoice = (total: number, config: StoreConfig = STORE_CONFIG): boolean => total > config.invoices.simplifiedMax;
+
 /** true si un importe (en euros) tiene el envío gratis. */
 export function isFreeShipping(amount: number, config: Pick<StoreConfig, "shipping"> = STORE_CONFIG): boolean {
   return config.shipping?.freeFrom != null && amount >= config.shipping.freeFrom;

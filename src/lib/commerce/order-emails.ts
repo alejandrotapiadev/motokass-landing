@@ -1,123 +1,212 @@
 /**
- * Emails transaccionales de pedido (cliente y tienda).
+ * Emails del pedido: confirmación, aviso a la tienda, «va de camino», «listo
+ * para recoger» y petición de opinión.
  *
- * Se envían SOLO desde el webhook de Stripe tras confirmar el pago. Cada
- * email se "reclama" en base de datos antes de enviarse (claim_order_email),
- * de modo que un webhook repetido nunca lo duplica; si el envío falla se
- * libera la marca y el error hace que Stripe reintente el webhook.
+ * Cada email se «reclama» en base de datos antes de enviarse, de modo que una
+ * tarea o un webhook repetidos nunca lo duplican. Si el envío falla se libera
+ * la marca y el error hace que se reintente.
  */
+import { formatPrice } from "../catalog/types";
+import { photoSrc } from "../catalog/images";
+import { box, button, dataTable, h1, h2, layout, link, para, strong, type EmailAttachment, type EmailContent, type EmailMessage, type EmailSender } from "../email/layout";
 import { esc } from "../sanitize";
-import { SITE } from "../site";
-import type { EmailKind, OrderRecord, OrdersRepo } from "./orders-repo";
+import { SITE, directionsUrl } from "../site";
+import { arrival } from "./customer-order";
+import { addDays, betweenDays, eitherDay, longDay, madridClock } from "./delivery";
+import type { EmailKind, OrderItemRecord, OrderRecord, OrdersRepo } from "./orders-repo";
+import { STORE_CONFIG } from "./store-config";
 
-export interface EmailMessage {
-  to: string;
-  subject: string;
-  html: string;
-  replyTo?: string;
+export type { EmailAttachment, EmailContent, EmailMessage, EmailSender };
+
+/** Direcciones de la web que aparecen en los emails. */
+export interface EmailLinks {
+  siteUrl: string;
+  /** Enlace firmado a «Mi pedido» o a una de sus páginas. */
+  order: (orderId: string, page?: "cambios" | "opinion" | "direccion") => string;
 }
 
-export type EmailSender = (msg: EmailMessage) => Promise<void>;
+export const PUBLIC_LINKS: EmailLinks = {
+  siteUrl: SITE.url,
+  order: (_id, page) => `${SITE.url}/mi-pedido${page ? `/${page}` : ""}`,
+};
 
-const eur = (n: number) => n.toLocaleString("es-ES", { style: "currency", currency: "EUR" });
+const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? "";
+const units = (n: number) => `${n} ud.`;
 
-function itemsTable(o: OrderRecord): string {
-  const rows = o.items
-    .map(
-      (i) => `<tr>
-        <td style="padding:10px 12px;border-bottom:1px solid #eee;">
-          <strong>${esc(i.brand)} ${esc(i.name)}</strong>
-          ${i.variantName ? `<br><span style="color:#666;font-size:13px;">${esc(i.variantName)}</span>` : ""}
-          ${i.sku ? `<br><span style="color:#999;font-size:12px;">SKU ${esc(i.sku)}</span>` : ""}
-        </td>
-        <td style="padding:10px 12px;border-bottom:1px solid #eee;text-align:center;">${i.quantity}</td>
-        <td style="padding:10px 12px;border-bottom:1px solid #eee;text-align:right;">${eur(i.unitPrice)}</td>
-        <td style="padding:10px 12px;border-bottom:1px solid #eee;text-align:right;">${eur(i.subtotal)}</td>
-      </tr>`,
-    )
-    .join("");
-  const totals = [
-    ["Subtotal", eur(o.subtotal)],
-    ...(o.discountAmount > 0 ? [["Descuento", `-${eur(o.discountAmount)}`]] : []),
-    [o.deliveryMethod === "pickup" ? "Recogida en tienda" : "Envío", o.shippingAmount === 0 ? "Gratis" : eur(o.shippingAmount)],
-    ...(o.taxAmount != null ? [[o.pricesIncludeTax ? "IVA incluido" : "IVA", eur(o.taxAmount)]] : []),
-  ]
-    .map(([k, v]) => `<tr><td colspan="3" style="padding:6px 12px;text-align:right;color:#555;">${k}</td><td style="padding:6px 12px;text-align:right;">${v}</td></tr>`)
-    .join("");
-  return `<table style="width:100%;border-collapse:collapse;font-size:14px;">
-    <thead><tr style="background:#f8fafc;text-align:left;">
-      <th style="padding:10px 12px;">Producto</th><th style="padding:10px 12px;text-align:center;">Cant.</th>
-      <th style="padding:10px 12px;text-align:right;">Precio</th><th style="padding:10px 12px;text-align:right;">Total</th>
-    </tr></thead>
-    <tbody>${rows}${totals}
-      <tr><td colspan="3" style="padding:12px;text-align:right;font-weight:700;font-size:16px;">Total</td>
-      <td style="padding:12px;text-align:right;font-weight:700;font-size:16px;">${eur(o.total)}</td></tr>
-    </tbody></table>`;
-}
-
-function addressBlock(o: OrderRecord): string {
-  if (o.deliveryMethod === "pickup" || !o.shippingAddress) {
-    return `<p style="margin:0;"><strong>Recogida en tienda</strong><br>${esc(SITE.address.street)}, ${esc(SITE.address.postalCode)} ${esc(SITE.address.city)}</p>`;
+/** Las fotos del email necesitan la dirección completa. */
+export function emailImage(src: string | null, siteUrl: string): string | null {
+  if (!src) return null;
+  try {
+    return new URL(photoSrc(src, 400), siteUrl).toString();
+  } catch {
+    return null;
   }
+}
+
+export interface EmailLine {
+  name: string;
+  detail: string;
+  image: string | null;
+  price?: string;
+}
+
+export const productLines = (lines: EmailLine[], siteUrl: string) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 6px;">${lines
+    .map((l) => {
+      const src = emailImage(l.image, siteUrl);
+      return `<tr>
+        <td width="60" style="padding:0 14px 12px 0;vertical-align:middle;">${src ? `<img src="${esc(src)}" alt="" width="60" height="60" style="display:block;width:60px;height:60px;object-fit:contain;background:#F4F4F2;border-radius:4px;">` : ""}</td>
+        <td style="padding:0 10px 12px 0;vertical-align:middle;font-size:15px;line-height:1.4;"><b>${esc(l.name)}</b><br><span style="color:#5F6570;font-size:13px;">${esc(l.detail)}</span></td>
+        <td align="right" style="padding:0 0 12px;vertical-align:middle;font-weight:700;white-space:nowrap;">${l.price ? esc(l.price) : ""}</td></tr>`;
+    })
+    .join("")}</table>`;
+
+const orderLine = (i: OrderItemRecord): EmailLine => ({
+  name: i.name, detail: [i.brand, i.variantName, units(i.quantity)].filter(Boolean).join(" · "), image: i.imageUrl, price: formatPrice(i.subtotal),
+});
+
+function totals(o: OrderRecord): string {
+  const rows: [string, string][] = [
+    ...(o.discountAmount > 0 ? [["Descuento", `-${formatPrice(o.discountAmount)}`] as [string, string]] : []),
+    [o.deliveryMethod === "pickup" ? "Recogida en Ávila" : "Envío", o.shippingAmount === 0 ? "Gratis" : formatPrice(o.shippingAmount)],
+  ];
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #E3E3E0;margin:0 0 20px;font-size:15px;">
+    ${rows.map(([k, v]) => `<tr><td style="padding:10px 0 0;color:#5F6570;">${k}</td><td align="right" style="padding:10px 0 0;font-weight:600;">${v}</td></tr>`).join("")}
+    <tr><td style="padding:10px 0 0;font-weight:800;font-size:18px;">Total, IVA incluido</td><td align="right" style="padding:10px 0 0;font-weight:800;font-size:18px;">${formatPrice(o.total)}</td></tr></table>`;
+}
+
+const addressText = (o: OrderRecord) => {
   const a = o.shippingAddress;
-  return `<p style="margin:0;">${esc(o.customerName)}<br>${esc(a.line1)}${a.line2 ? `<br>${esc(a.line2)}` : ""}<br>
-    ${esc(a.postalCode)} ${esc(a.city)} (${esc(a.province)})<br>${esc(a.country)}</p>`;
-}
+  return a ? `${a.line1}${a.line2 ? `, ${a.line2}` : ""}, ${a.postalCode} ${a.city}` : "";
+};
 
-function layout(title: string, subtitle: string, body: string): string {
-  return `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px;">
-  <div style="max-width:640px;margin:0 auto;background:white;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.1);">
-    <div style="background:#1F3F7A;padding:24px 32px;">
-      <h1 style="color:white;margin:0;font-size:20px;">${title}</h1>
-      <p style="color:rgba(255,255,255,.75);margin:4px 0 0;font-size:14px;">${subtitle}</p>
-    </div>
-    <div style="padding:28px 32px;color:#222;line-height:1.6;">${body}</div>
-  </div></body></html>`;
-}
+const customerFoot = (o: OrderRecord, links: EmailLinks) => ({ returnsUrl: links.order(o.id, "cambios"), withdrawUrl: `${links.siteUrl}/desistir` });
 
-export function renderCustomerOrderEmail(o: OrderRecord): Omit<EmailMessage, "to"> {
-  const body = `
-    <p>Hola ${esc(o.customerName)},</p>
-    <p>Hemos recibido el pago de tu pedido <strong>${esc(o.orderNumber)}</strong>. Te avisaremos cuando esté ${
-      o.deliveryMethod === "pickup" ? "listo para recoger" : "en camino"
-    }.</p>
-    ${itemsTable(o)}
-    <h3 style="margin:24px 0 8px;font-size:15px;">${o.deliveryMethod === "pickup" ? "Recogida" : "Dirección de envío"}</h3>
-    ${addressBlock(o)}
-    ${o.notes ? `<h3 style="margin:24px 0 8px;font-size:15px;">Notas</h3><p style="margin:0;white-space:pre-wrap;">${esc(o.notes)}</p>` : ""}
-    <p style="margin-top:28px;">¿Alguna duda? Responde a este email o llámanos al ${esc(SITE.phoneDisplay)}.</p>
-    <p style="color:#888;font-size:12px;">${esc(SITE.name)} · ${esc(SITE.address.street)}, ${esc(SITE.address.postalCode)} ${esc(SITE.address.city)} ·
-      <a href="${SITE.url}/condiciones-venta" style="color:#1F3F7A;">Condiciones de venta</a></p>`;
+export function renderCustomerOrderEmail(o: OrderRecord, links: EmailLinks = PUBLIC_LINKS, files: { invoice?: boolean; contract?: boolean } = {}): EmailContent {
+  const pickup = o.deliveryMethod === "pickup";
+  const eta = arrival(o);
+  const when = pickup
+    ? `${strong("Lo recoges")} en ${esc(SITE.address.street)}, ${esc(SITE.address.city)}${o.promisedFrom ? `. Estará listo el ${esc(longDay(o.promisedFrom))}` : ""}. Te avisamos por email antes de que vengas.`
+    : `${strong("Llega")} ${eta ? esc(betweenDays(eta.from, eta.to)) : "en el plazo que viste al comprar"} a ${esc(addressText(o))}. ${link(links.order(o.id, "direccion"), "¿Está mal la dirección?")}`;
+  const attached = files.contract
+    ? `${strong("Guarda este email: es tu contrato.")} Te adjuntamos las condiciones de venta y cómo desistir de la compra${files.invoice ? ", y tu factura" : ""} (PDF).`
+    : `${strong("Guarda este email.")} Puedes leer las ${link(`${links.siteUrl}/condiciones-venta`, "condiciones de venta")} y cómo desistir de la compra en la web.`;
+  const title = `Gracias, ${firstName(o.customerName)}. Ya tenemos tu pedido`;
   return {
     subject: `Pedido ${o.orderNumber} confirmado — ${SITE.name}`,
-    html: layout(`Pedido ${esc(o.orderNumber)} confirmado`, "Gracias por tu compra", body),
     replyTo: SITE.email,
+    html: layout({
+      preview: pickup ? "Te avisamos en cuanto puedas recogerlo." : `Llega ${eta ? betweenDays(eta.from, eta.to) : "pronto"}.`,
+      ...customerFoot(o, links),
+      body: `${h1(title)}
+        ${para(`Hemos recibido el pago. Lo preparamos en la tienda y te escribimos en cuanto ${pickup ? "puedas recogerlo" : "salga"}.`)}
+        ${button(links.order(o.id), "Seguir mi pedido")}
+        ${h2(`Pedido ${o.orderNumber}`)}${productLines(o.items.map(orderLine), links.siteUrl)}${totals(o)}
+        ${para(when, true)}${para(attached, true)}`,
+    }),
   };
 }
 
-export function renderStoreOrderEmail(o: OrderRecord): Omit<EmailMessage, "to"> {
-  const attention = o.requiresAttention
-    ? `<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:8px;margin-bottom:20px;">
-        <strong>Requiere revisión:</strong> ${esc(o.attentionReason ?? "")}</div>`
-    : "";
-  const body = `${attention}
-    <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:20px;">
-      <tr style="background:#f8fafc;"><td style="padding:8px 12px;font-weight:700;width:35%;">Pedido</td><td style="padding:8px 12px;">${esc(o.orderNumber)}</td></tr>
-      <tr><td style="padding:8px 12px;font-weight:700;">Cliente</td><td style="padding:8px 12px;">${esc(o.customerName)}</td></tr>
-      <tr style="background:#f8fafc;"><td style="padding:8px 12px;font-weight:700;">Email</td><td style="padding:8px 12px;"><a href="mailto:${esc(o.customerEmail)}">${esc(o.customerEmail)}</a></td></tr>
-      ${o.customerPhone ? `<tr><td style="padding:8px 12px;font-weight:700;">Teléfono</td><td style="padding:8px 12px;"><a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a></td></tr>` : ""}
-      <tr style="background:#f8fafc;"><td style="padding:8px 12px;font-weight:700;">Entrega</td><td style="padding:8px 12px;">${o.deliveryMethod === "pickup" ? "Recogida en tienda" : "Envío a domicilio"}</td></tr>
-      <tr><td style="padding:8px 12px;font-weight:700;">Pago Stripe</td><td style="padding:8px 12px;">${esc(o.stripePaymentIntentId ?? "—")}</td></tr>
-    </table>
-    ${itemsTable(o)}
-    <h3 style="margin:24px 0 8px;font-size:15px;">Entrega</h3>
-    ${addressBlock(o)}
-    ${o.notes ? `<h3 style="margin:24px 0 8px;font-size:15px;">Notas del cliente</h3><p style="margin:0;white-space:pre-wrap;">${esc(o.notes)}</p>` : ""}`;
+export function renderStoreOrderEmail(o: OrderRecord, links: EmailLinks = PUBLIC_LINKS): EmailContent {
+  const rows: [string, string][] = [
+    ["Cliente", esc(o.customerName)],
+    ["Email", link(`mailto:${o.customerEmail}`, o.customerEmail)],
+    ...(o.customerPhone ? [["Teléfono", link(`tel:${o.customerPhone}`, o.customerPhone)] as [string, string]] : []),
+    ["Entrega", o.deliveryMethod === "pickup" ? "Recogida en tienda" : esc(addressText(o))],
+    ...(o.promisedFrom ? [["Prometido", esc(o.promisedTo && o.promisedTo !== o.promisedFrom ? betweenDays(o.promisedFrom, o.promisedTo) : longDay(o.promisedFrom))] as [string, string]] : []),
+    ...(o.notes ? [["Indicaciones", esc(o.notes)] as [string, string]] : []),
+    ...(o.billing ? [["Factura a", `${esc(o.billing.name)} · ${esc(o.billing.taxId)}`] as [string, string]] : []),
+  ];
   return {
-    subject: `${o.requiresAttention ? "[REVISAR] " : ""}Nuevo pedido ${o.orderNumber} — ${eur(o.total)}`,
-    html: layout(`Nuevo pedido ${esc(o.orderNumber)}`, "Pago confirmado por Stripe", body),
+    subject: `${o.requiresAttention ? "[REVISAR] " : ""}Nuevo pedido ${o.orderNumber} — ${formatPrice(o.total)}`,
     replyTo: o.customerEmail,
+    html: layout({
+      preview: `${o.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}`,
+      internal: true,
+      body: `${h1("Nuevo pedido")}${para(`${strong(o.orderNumber)} · ${formatPrice(o.total)}`)}
+        ${o.requiresAttention ? `<div style="background:#FCEBEA;color:#8E1B15;border-radius:4px;padding:14px 16px;margin:0 0 20px;"><b>Requiere revisión:</b> ${esc(o.attentionReason ?? "")}</div>` : ""}
+        ${button(`${links.siteUrl}/admin/pedidos/${o.id}`, "Abrir en el panel")}
+        ${productLines(o.items.map((i) => ({ ...orderLine(i), detail: [i.brand, i.variantName, units(i.quantity), i.sku && `Ref. ${i.sku}`].filter(Boolean).join(" · ") })), links.siteUrl)}${totals(o)}
+        ${dataTable(rows)}`,
+    }),
   };
+}
+
+/** «Va de camino» o «Listo para recoger»; null si ese estado no se avisa. */
+export function renderFulfillmentEmail(o: OrderRecord, links: EmailLinks = PUBLIC_LINKS): EmailContent | null {
+  if (o.fulfillmentStatus === "shipped") {
+    const eta = arrival(o);
+    const days = eta && eitherDay(eta.from, eta.to);
+    return {
+      subject: `Tu pedido va de camino${days ? `: llega ${days}` : ""} — ${SITE.name}`,
+      replyTo: SITE.email,
+      html: layout({
+        preview: `Pedido ${o.orderNumber}. ${o.carrier ? `Lo lleva ${o.carrier}.` : ""}`,
+        ...customerFoot(o, links),
+        body: `${h1("Tu pedido va de camino")}
+          ${para("Lo hemos entregado al transportista. Te llamará o te mandará un SMS antes de llegar.")}
+          ${box("Entrega prevista", eta ? betweenDays(eta.from, eta.to).replace(/^(entre )?el /, "").replace(/^./, (c) => c.toUpperCase()) : "En los próximos días", [
+            esc([o.carrier, o.trackingNumber && `Nº de seguimiento ${o.trackingNumber}`].filter(Boolean).join(" · ")),
+            esc(addressText(o)),
+          ])}
+          ${button(o.trackingUrl ?? links.order(o.id), "Ver dónde está")}
+          ${para(`${strong("¿La caja llega golpeada?")} Ábrela delante del repartidor si puedes, haz una foto y escríbenos. Lo arreglamos nosotros.`, true)}
+          ${o.trackingUrl ? para(`Todo tu pedido, en ${link(links.order(o.id), "Mi pedido")}.`, true) : ""}`,
+      }),
+    };
+  }
+
+  if (o.fulfillmentStatus === "ready_for_pickup") {
+    const { holdDays } = STORE_CONFIG.pickup;
+    const until = o.shippedAt ? addDays(madridClock(new Date(o.shippedAt)).day, holdDays) : null;
+    return {
+      subject: `Ya puedes recoger tu pedido en ${SITE.address.city} — ${SITE.name}`,
+      replyTo: SITE.email,
+      html: layout({
+        preview: `Pedido ${o.orderNumber}, listo para recoger. Te lo guardamos ${holdDays} días.`,
+        ...customerFoot(o, links),
+        body: `${h1("Tu pedido te espera en la tienda")}
+          ${para("Lo tenemos apartado a tu nombre. Pruébatelo aquí: si no es tu talla, te la cambiamos en el momento.")}
+          ${box("Tu número de pedido", o.orderNumber, [`${esc(SITE.address.street)} · ${esc(SITE.address.postalCode)} ${esc(SITE.address.city)}`, esc(SITE.scheduleShort)])}
+          ${button(directionsUrl, "Cómo llegar")}
+          ${para(`Te lo guardamos ${holdDays} días${until ? `, hasta el ${esc(longDay(until))}` : ""}. Trae el número de pedido y tu DNI. ¿No puedes venir tú? Contesta a este email con el nombre de quien lo recoge.`, true)}`,
+      }),
+    };
+  }
+  return null;
+}
+
+/** Una semana después de recibirlo: opinión y recordatorio del plazo de cambio. */
+export function renderReviewEmail(o: OrderRecord, links: EmailLinks = PUBLIC_LINKS): EmailContent {
+  const sized = o.items.some((i) => i.size);
+  const main = o.items[0];
+  const opinion = links.order(o.id, "opinion");
+  return {
+    subject: `¿Qué tal ${main ? `con ${main.name}` : "tu compra"}? — ${SITE.name}`,
+    replyTo: SITE.email,
+    html: layout({
+      preview: "Tu opinión ayuda a otros a elegir, sea buena o mala.",
+      ...customerFoot(o, links),
+      body: `${h1(sized ? "¿Acertaste con la talla?" : "¿Qué te ha parecido?")}
+        ${para("Hace una semana que recibiste tu pedido. Tu opinión ayuda a otros a elegir, sea buena o mala.")}
+        ${productLines(o.items.filter((i) => i.productId).map((i) => ({ ...orderLine(i), price: undefined })), links.siteUrl)}
+        <p style="text-align:center;margin:0 0 18px;font-size:34px;line-height:1;letter-spacing:6px;">${[1, 2, 3, 4, 5].map((n) => `<a href="${esc(`${opinion}${opinion.includes("?") ? "&" : "?"}nota=${n}`)}" title="${n} de 5" style="color:#D7261E;text-decoration:none;">☆</a>`).join("")}</p>
+        ${button(opinion, "Dejar mi opinión")}
+        ${STORE_CONFIG.returns ? para(`${strong(sized ? "¿No es tu talla?" : "¿No te convence?")} Todavía estás a tiempo: tienes ${STORE_CONFIG.returns.days} días desde que lo recibiste. ${link(links.order(o.id, "cambios"), "Cambiar o devolver")}`, true) : ""}
+        ${para("Te escribimos esto una sola vez por pedido.", true)}`,
+    }),
+  };
+}
+
+/* ─────────────── Envío ─────────────── */
+
+export interface OrderEmailDeps {
+  repo: OrdersRepo;
+  send: EmailSender;
+  storeEmail: string;
+  links?: EmailLinks;
+  /** Contrato y factura en PDF para el cliente. Si falla, el email sale sin adjuntos. */
+  attachments?: (order: OrderRecord) => Promise<EmailAttachment[]>;
 }
 
 /**
@@ -125,21 +214,25 @@ export function renderStoreOrderEmail(o: OrderRecord): Omit<EmailMessage, "to"> 
  * Lanza error si algún envío falla (tras liberar su marca) para que el
  * webhook responda 500 y Stripe lo reintente.
  */
-export async function sendOrderEmails(orderId: string, deps: { repo: OrdersRepo; send: EmailSender; storeEmail: string }): Promise<EmailKind[]> {
+export async function sendOrderEmails(orderId: string, deps: OrderEmailDeps): Promise<EmailKind[]> {
   const order = await deps.repo.getOrder(orderId);
   if (!order || !["paid", "partially_refunded", "refunded"].includes(order.paymentStatus)) return [];
 
   const sent: EmailKind[] = [];
   const errors: string[] = [];
-  const jobs: [EmailKind, EmailMessage][] = [
-    ["customer", { to: order.customerEmail, ...renderCustomerOrderEmail(order) }],
-    ["store", { to: deps.storeEmail, ...renderStoreOrderEmail(order) }],
+  const jobs: [EmailKind, () => Promise<EmailMessage>][] = [
+    ["customer", async () => {
+      const files = (await deps.attachments?.(order).catch((e: Error) => (console.error("[email] adjuntos", order.orderNumber, e.message), []))) ?? [];
+      const content = renderCustomerOrderEmail(order, deps.links, { contract: files.some((f) => f.filename.startsWith("contrato")), invoice: files.some((f) => f.filename.startsWith("factura")) });
+      return { to: order.customerEmail, ...content, ...(files.length && { attachments: files }) };
+    }],
+    ["store", async () => ({ to: deps.storeEmail, ...renderStoreOrderEmail(order, deps.links) })],
   ];
 
-  for (const [kind, msg] of jobs) {
+  for (const [kind, message] of jobs) {
     if (!(await deps.repo.claimEmail(orderId, kind))) continue;
     try {
-      await deps.send(msg);
+      await deps.send(await message());
       sent.push(kind);
     } catch (err) {
       await deps.repo.releaseEmailClaim(orderId, kind);
@@ -150,44 +243,14 @@ export async function sendOrderEmails(orderId: string, deps: { repo: OrdersRepo;
   return sent;
 }
 
-/**
- * Aviso al cliente cuando el pedido sale (enviado) o está listo para recoger.
- * Lo envía el panel /admin/pedidos al cambiar el estado; null si el estado
- * no requiere aviso.
- */
-export function renderFulfillmentEmail(o: OrderRecord): Omit<EmailMessage, "to"> | null {
-  const footer = `<p style="margin-top:28px;">¿Alguna duda? Responde a este email o llámanos al ${esc(SITE.phoneDisplay)}.</p>
-    <p style="color:#888;font-size:12px;">${esc(SITE.name)} · ${esc(SITE.address.street)}, ${esc(SITE.address.postalCode)} ${esc(SITE.address.city)}</p>`;
-
-  if (o.fulfillmentStatus === "shipped") {
-    const tracking = o.trackingNumber
-      ? `<p><strong>Transportista:</strong> ${esc(o.carrier ?? "—")}<br><strong>Nº de seguimiento:</strong> ${esc(o.trackingNumber)}</p>
-         ${o.trackingUrl ? `<p><a href="${esc(o.trackingUrl)}" style="display:inline-block;background:#1F3F7A;color:white;padding:10px 18px;border-radius:8px;text-decoration:none;">Seguir mi envío</a></p>` : ""}`
-      : "";
-    return {
-      subject: `Tu pedido ${o.orderNumber} está en camino — ${SITE.name}`,
-      html: layout(`Pedido ${esc(o.orderNumber)} enviado`, "Ya está en camino", `
-        <p>Hola ${esc(o.customerName)},</p>
-        <p>Tu pedido <strong>${esc(o.orderNumber)}</strong> ha salido de nuestra tienda.</p>
-        ${tracking}
-        <h3 style="margin:24px 0 8px;font-size:15px;">Dirección de envío</h3>
-        ${addressBlock(o)}
-        ${footer}`),
-      replyTo: SITE.email,
-    };
+/** Envía un aviso una sola vez por pedido (p. ej. la petición de opinión). */
+export async function sendNoticeOnce(orderId: string, kind: string, message: EmailMessage, deps: Pick<OrderEmailDeps, "repo" | "send">): Promise<boolean> {
+  if (!(await deps.repo.claimNotice(orderId, kind))) return false;
+  try {
+    await deps.send(message);
+    return true;
+  } catch (err) {
+    await deps.repo.releaseNotice(orderId, kind);
+    throw err;
   }
-
-  if (o.fulfillmentStatus === "ready_for_pickup") {
-    return {
-      subject: `Tu pedido ${o.orderNumber} está listo para recoger — ${SITE.name}`,
-      html: layout(`Pedido ${esc(o.orderNumber)} listo`, "Ya puedes pasar a recogerlo", `
-        <p>Hola ${esc(o.customerName)},</p>
-        <p>Tu pedido <strong>${esc(o.orderNumber)}</strong> ya está preparado. Puedes recogerlo en horario de tienda indicando tu número de pedido.</p>
-        ${addressBlock(o)}
-        ${footer}`),
-      replyTo: SITE.email,
-    };
-  }
-
-  return null;
 }

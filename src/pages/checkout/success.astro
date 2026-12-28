@@ -2,6 +2,7 @@
 import MainLayout from "../../layouts/MainLayout.astro";
 import CheckoutSuccess from "../../components/commerce/CheckoutSuccess";
 import { invoicesReady } from "../../lib/commerce/invoices";
+import { serverMeasurementReady } from "../../lib/commerce/measure";
 
 // La URL lleva el token de acceso al pedido: sin caché ni Referer.
 Astro.response.headers.set("Cache-Control", "private, no-store");
@@ -11,7 +12,7 @@ Astro.response.headers.set("Referrer-Policy", "no-referrer");
 <MainLayout title="Estado del pedido | MOTOKASS" description="Estado de tu pedido en MOTOKASS." noindex>
   <meta slot="head" name="referrer" content="no-referrer" />
   <div class="container done">
-    <CheckoutSuccess client:only="react" invoices={invoicesReady()} />
+    <CheckoutSuccess client:only="react" invoices={invoicesReady()} serverMeasured={serverMeasurementReady()} />
   </div>
 </MainLayout>
 

@@ -1,0 +1,69 @@
+---
+/** Cambios y devoluciones del pedido abierto. */
+import MainLayout from "../../layouts/MainLayout.astro";
+import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
+import Icon from "../../components/ui/Icon.astro";
+import ReturnForm from "../../components/order/ReturnForm";
+import { longDay } from "../../lib/commerce/delivery";
+import { loadMyOrder } from "../../lib/commerce/my-order";
+import { returnableItems, returnWindow } from "../../lib/commerce/returns";
+import { getOrdersRepo } from "../../lib/commerce/server";
+import { STORE_CONFIG } from "../../lib/commerce/store-config";
+import { getWhatsappNumber, whatsappUrl } from "../../lib/site";
+
+const { returns: policy } = STORE_CONFIG;
+const mine = await loadMyOrder(Astro.cookies);
+if (!mine) return Astro.redirect("/mi-pedido?ir=cambios", 303);
+const { order: o, returns } = mine;
+const win = returnWindow(o);
+const catalog = win.open ? await (await getOrdersRepo()).getCatalog([...new Set(o.items.flatMap((i) => i.productId ?? []))]) : [];
+const items = returnableItems(o, returns, catalog);
+const available = win.open && items.some((i) => i.units > 0);
+
+const intro = win.beforeShipping
+  ? "Todavía no ha salido de la tienda: puedes cambiar la talla o anularlo sin coste."
+  : win.received && win.until
+    ? `${o.deliveredAt ? "Recibido el" : "Lo habrás recibido sobre el"} ${longDay(win.received)}. ${win.open ? `Puedes hacerlo hasta el ${longDay(win.until)}.` : `El plazo de ${policy?.days} días terminó el ${longDay(win.until)}.`}`
+    : `Tienes ${policy?.days} días desde que lo recibes.`;
+---
+
+<MainLayout title="Cambiar o devolver | MOTOKASS" noindex>
+  <div class="container cam">
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Mi pedido", href: "/mi-pedido" }, { label: "Cambios y devoluciones" }]} />
+    <h1 class="page-title">Cambiar o devolver</h1>
+    <p class="cam__intro">Pedido {o.orderNumber} · {intro}</p>
+    {available && policy ? (
+      <ReturnForm
+        client:load
+        items={items}
+        money={{ items: o.items.map((i) => ({ id: i.id, quantity: i.quantity, unitPrice: i.unitPrice })), shippingAmount: o.shippingAmount, discountAmount: o.discountAmount, subtotal: o.subtotal, total: o.total, amountRefunded: o.amountRefunded }}
+        beforeShipping={win.beforeShipping}
+        withinLegalPeriod={win.legal}
+        exchanged={returns.some((r) => r.kind === "exchange" && !["rejected", "cancelled"].includes(r.status))}
+        pickup={o.deliveryMethod === "pickup"}
+        whatsapp={getWhatsappNumber()}
+      />
+    ) : (
+      <div class="card">
+        <p><b>{win.open ? "Todos los artículos están ya en una solicitud." : "Este pedido ya no se puede cambiar desde aquí."}</b> {win.open ? "Puedes ver cómo va en tu pedido." : "Si el producto tiene un fallo, la garantía dura 3 años: escríbenos y lo miramos."}</p>
+        <p class="cam__ctas"><a class="btn btn--dark" href="/mi-pedido">Ver mi pedido</a><a class="btn btn--outline" href={whatsappUrl(`Hola, tengo una duda sobre el pedido ${o.orderNumber}: `)} target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a></p>
+      </div>
+    )}
+    <div class="cam__leg">
+      <Icon name="doc" size={20} />
+      <p><b>¿Quieres ejercer tu derecho de desistimiento?</b> Tienes {policy?.withdrawalDays ?? 14} días desde que recibes el pedido, sin dar explicaciones. <a class="link" href="/desistir"><b>Desistir del contrato aquí</b></a></p>
+    </div>
+  </div>
+</MainLayout>
+
+<style>
+.cam { padding-top: 1.1rem; padding-bottom: 4rem; }
+.cam h1 { margin-top: 1.1rem; }
+.cam__intro { color: var(--text-2); line-height: 1.6; margin: .8rem 0 1rem; }
+.cam .card p { margin: 0; line-height: 1.6; }
+.cam .card .cam__ctas { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.2rem; }
+.cam__leg { display: flex; gap: 1rem; border: 1.5px solid var(--ink); border-radius: var(--radius-lg); padding: 1rem 1.3rem; margin-top: 2rem; align-items: center; }
+.cam__leg p { margin: 0; font-size: .92rem; line-height: 1.55; }
+.cam__leg svg { flex: none; }
+@media (max-width: 900px) { .cam__leg { align-items: flex-start; } }
+</style>

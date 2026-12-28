@@ -1,0 +1,251 @@
+---
+/**
+ * Mi pedido: seguimiento sin crear una cuenta. Se entra con el enlace del
+ * email o con el número de pedido y el email (ver lib/commerce/order-access).
+ */
+import MainLayout from "../../layouts/MainLayout.astro";
+import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
+import Icon from "../../components/ui/Icon.astro";
+import { photoSrc } from "../../lib/catalog/images";
+import { formatPrice } from "../../lib/catalog/types";
+import { moveTime, orderView } from "../../lib/commerce/customer-order";
+import { longDay } from "../../lib/commerce/delivery";
+import { invoicesReady } from "../../lib/commerce/invoices";
+import { closeOrder, linkIsValid, openOrder, orderSecret } from "../../lib/commerce/order-access";
+import { loadMyOrder, orderPage, orderPath, type MyOrder } from "../../lib/commerce/my-order";
+import { isFromCustomer, KIND_LABEL, returnStatusText } from "../../lib/commerce/returns";
+import { getAftersalesRepo, getOrdersRepo, isSameOrigin } from "../../lib/commerce/server";
+import { STORE_CONFIG } from "../../lib/commerce/store-config";
+import { getClientIp, isRateLimited } from "../../lib/rateLimit";
+import { SITE, directionsUrl, whatsappUrl } from "../../lib/site";
+
+const HOUR = 3_600_000;
+const q = Astro.url.searchParams;
+let page = orderPage(q.get("ir"));
+let error: string | null = null;
+let number = "";
+let email = "";
+
+// Enlace del email: se cambia por una cookie y la dirección queda sin claves
+const linked = q.get("pedido");
+if (linked) {
+  if (linkIsValid(linked, q.get("clave") ?? "", orderSecret())) {
+    openOrder(Astro.cookies, linked);
+    const stars = q.get("nota");
+    Astro.response.headers.set("Referrer-Policy", "no-referrer");
+    return Astro.redirect(orderPath(page) + (page === "opinion" && stars && /^[1-5]$/.test(stars) ? `?nota=${stars}` : ""), 303);
+  }
+  error = "Este enlace ya no sirve. Busca tu pedido con el número y el email.";
+}
+if (q.has("otro")) {
+  closeOrder(Astro.cookies);
+  return Astro.redirect("/mi-pedido", 303);
+}
+
+if (Astro.request.method === "POST") {
+  if (!isSameOrigin(Astro.request)) return new Response("Forbidden", { status: 403 });
+  const data = await Astro.request.formData();
+  number = String(data.get("numero") ?? "").trim().slice(0, 40);
+  email = String(data.get("email") ?? "").trim().slice(0, 254);
+  page = orderPage(String(data.get("ir") ?? ""));
+  if (!number || !email) error = "Escribe el número de pedido y el email.";
+  else if (isRateLimited(`mi-pedido:${getClientIp(Astro.request)}`, { max: 20, windowMs: HOUR }) || isRateLimited(`mi-pedido:${email.toLowerCase()}`, { max: 10, windowMs: HOUR })) {
+    error = "Demasiados intentos seguidos. Prueba dentro de un rato o escríbenos por WhatsApp.";
+  } else {
+    try {
+      const id = await (await getOrdersRepo()).findForCustomer(number, email);
+      if (id) {
+        openOrder(Astro.cookies, id);
+        return Astro.redirect(orderPath(page), 303);
+      }
+      error = "No encontramos ningún pedido con esos datos. Revisa el número y usa el email con el que compraste.";
+    } catch (e) {
+      console.error("[mi-pedido]", (e as Error).message);
+      error = "Ahora mismo no podemos consultar los pedidos. Prueba dentro de un rato o escríbenos.";
+    }
+  }
+  Astro.response.status = 400;
+}
+
+let mine: MyOrder | null = null;
+if (!error) {
+  try {
+    mine = await loadMyOrder(Astro.cookies);
+  } catch (e) {
+    console.error("[mi-pedido]", (e as Error).message);
+    error = "Ahora mismo no podemos consultar los pedidos. Prueba dentro de un rato o escríbenos.";
+  }
+  if (mine && page) return Astro.redirect(orderPath(page), 303);
+}
+
+const o = mine?.order;
+const view = mine && orderView(mine.order, mine.events, mine.returns);
+const returns = mine?.returns.filter(isFromCustomer) ?? [];
+const pickup = o?.deliveryMethod === "pickup";
+const a = o?.shippingAddress;
+const { returns: policy } = STORE_CONFIG;
+
+let invoice = Boolean(o && invoicesReady() && o.paidAt);
+let reviewed: string[] = [];
+if (o && view) {
+  const repo = await getAftersalesRepo();
+  [invoice, reviewed] = await Promise.all([
+    invoice || repo.listInvoices(o.id).then((l) => l.length > 0, () => false),
+    view.askReview ? repo.reviewedItems(o.id).catch(() => o.items.map((i) => i.id)) : [],
+  ]);
+}
+const toReview = view?.askReview && o!.items.some((i) => i.productId && !reviewed.includes(i.id));
+const done = { direccion: "Dirección cambiada. Lo mandamos a la nueva.", opinion: "Gracias por tu opinión. La publicamos en cuanto la revisemos." }[q.get("ok") ?? ""];
+const toneClass = view?.tone === "warn" ? "notice notice--warn" : "is-muted";
+---
+
+<MainLayout title={o ? `Pedido ${o.orderNumber} | MOTOKASS` : "Sigue tu pedido | MOTOKASS"} description="Consulta dónde está tu pedido, cambia la talla, descarga la factura o pide una devolución." noindex>
+  <meta slot="head" name="referrer" content="same-origin" />
+  <div class="container mp">
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Mi pedido" }]} />
+    {o && view ? (
+      <>
+        {done && <p class="notice notice--ok" role="status">{done}</p>}
+        <h1 class="page-title">{view.title}</h1>
+        <p class="mp__sub">Pedido <b>{o.orderNumber}</b>{!pickup && a && ` · ${a.postalCode} ${a.city}`}</p>
+        {view.note && <p class={toneClass}>{view.note}</p>}
+
+        {o.paidAt && (
+          <ol class="card steps">
+            {view.steps.map((s) => (
+              <li class={s.state} aria-current={s.state === "now" ? "step" : undefined}>
+                <span class="dot"><Icon name={s.icon} size={17} strokeWidth={2.3} /></span>
+                <span><b>{s.title}</b><small>{s.text}</small></span>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        {returns.map((r) => (
+          <p class="notice notice--info mp__ret"><Icon name="return" size={20} /><span><b>{KIND_LABEL[r.kind]} {r.number}.</b> {returnStatusText(r)}</span></p>
+        ))}
+        {toReview && (
+          <p class="notice mp__ret"><Icon name="star" size={20} /><span><b>¿Qué te ha parecido?</b> Tu opinión ayuda a otros a elegir. <a class="link" href="/mi-pedido/opinion">Dejar mi opinión</a></span></p>
+        )}
+
+        <div class="mp__grid">
+          <section class="card">
+            <h2>Movimientos</h2>
+            <ul class="ev">
+              {view.movements.map((m, i) => <li class:list={{ on: i === 0 }}><small>{moveTime(m.at)}</small><b>{m.title}</b>{m.text && <span>{m.text}</span>}</li>)}
+              {!view.movements.length && <li><b>Pedido recibido</b><span>Estamos esperando al banco.</span></li>}
+            </ul>
+            {o.trackingUrl && !o.deliveredAt && <a class="btn btn--outline btn--sm" href={o.trackingUrl} target="_blank" rel="noopener noreferrer">Ver en la web del transportista <Icon name="external" size={14} /></a>}
+            {pickup && !o.deliveredAt && (
+              <div class="mp__store">
+                <b>{SITE.name}</b><span>{SITE.address.street}, {SITE.address.postalCode} {SITE.address.city}</span><span>{SITE.scheduleShort}</span>
+                <a class="link" href={directionsUrl} target="_blank" rel="noopener noreferrer">Cómo llegar</a>
+              </div>
+            )}
+          </section>
+
+          <section class="card">
+            <h2>Tu pedido</h2>
+            {o.items.map((i) => (
+              <div class="line line--sm">
+                <span class="line__img">{i.imageUrl ? <img src={photoSrc(i.imageUrl, 400)} alt="" width="64" height="64" loading="lazy" /> : <Icon name="bag" size={26} strokeWidth={1.2} />}</span>
+                <div><b>{i.name}</b><small>{[i.variantName, `${i.quantity} ud.`].filter(Boolean).join(" · ")}</small></div>
+                <b>{formatPrice(i.subtotal)}</b>
+              </div>
+            ))}
+            <dl class="sum">
+              {o.discountAmount > 0 && <div><dt>Descuento</dt><dd>-{formatPrice(o.discountAmount)}</dd></div>}
+              <div><dt>{pickup ? "Recogida en Ávila" : "Envío"}</dt><dd class={o.shippingAmount === 0 ? "is-ok" : undefined}>{o.shippingAmount === 0 ? "Gratis" : formatPrice(o.shippingAmount)}</dd></div>
+              <div><dt><b>Total, IVA incluido</b></dt><dd><b>{formatPrice(o.total)}</b></dd></div>
+              {o.amountRefunded > 0 && <div><dt>Devuelto</dt><dd>{formatPrice(o.amountRefunded)}</dd></div>}
+            </dl>
+            <ul class="ac">
+              {view.canChangeAddress && <li><a href="/mi-pedido/direccion"><Icon name="pin" size={19} /><span><b>Cambiar la dirección</b><small>Mientras no lo hayamos preparado</small></span></a></li>}
+              {view.canReturn && policy && (
+                <li><a href="/mi-pedido/cambios"><Icon name="return" size={19} /><span><b>{view.window.beforeShipping ? "Cambiar la talla o anular" : "Cambiar talla o devolver"}</b><small>{view.window.beforeShipping ? "Sin coste: todavía no ha salido" : view.window.until ? `Hasta el ${longDay(view.window.until)}` : `Hasta ${policy.days} días después de recibirlo`}</small></span></a></li>
+              )}
+              {invoice && <li><a href="/mi-pedido/factura"><Icon name="doc" size={19} /><span><b>Descargar factura</b><small>PDF</small></span></a></li>}
+              <li><a href={whatsappUrl(`Hola, tengo un problema con el pedido ${o.orderNumber}: `)} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={19} /><span><b>Tengo un problema con el pedido</b><small>Te contestamos en horario de tienda</small></span></a></li>
+            </ul>
+          </section>
+        </div>
+        <p class="mp__leg">¿Quieres anular la compra? <a class="link" href="/desistir">Desistir del contrato aquí</a> · <a class="link" href="/mi-pedido?otro=1">Ver otro pedido</a></p>
+      </>
+    ) : (
+      <div class="mp__find">
+        <h1 class="page-title">Sigue tu pedido</h1>
+        <p class="mp__intro">Mira dónde está, cambia la talla o pide una devolución. No hace falta tener cuenta.</p>
+        <form class="card" method="post" action="/mi-pedido">
+          {error && <p class="notice notice--error" role="alert">{error}</p>}
+          {page && <input type="hidden" name="ir" value={page} />}
+          <label class="field">Número de pedido
+            <input name="numero" value={number} placeholder="MK-2027-000000" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required />
+            <small>Está en el email de confirmación.</small>
+          </label>
+          <label class="field">Email con el que compraste
+            <input name="email" type="email" value={email} autocomplete="email" maxlength="254" required />
+          </label>
+          <button class="btn btn--accent btn--block">Ver mi pedido</button>
+        </form>
+        <p class="mp__leg">¿No encuentras el número? <a class="link" href={whatsappUrl("Hola, no encuentro mi número de pedido. Compré con el email ")} target="_blank" rel="noopener noreferrer">Escríbenos por WhatsApp</a> o llama al <a class="link" href={`tel:${SITE.phone}`}>{SITE.phoneDisplay}</a>.</p>
+        <p class="mp__leg">¿Quieres anular la compra? <a class="link" href="/desistir">Desistir del contrato aquí</a></p>
+      </div>
+    )}
+  </div>
+</MainLayout>
+
+<style>
+.mp { padding-top: 1.1rem; padding-bottom: 4rem; }
+.mp > .page-title { margin-top: 1.1rem; }
+.mp__sub { color: var(--text-2); margin: .7rem 0 0; }
+.mp__sub b { color: var(--text); }
+.mp__sub + p { margin: .6rem 0 0; line-height: 1.55; }
+
+.steps { list-style: none; margin: 1.6rem 0 0; padding: 2rem 1.5rem; display: grid; grid-template-columns: repeat(4, 1fr); }
+.steps li { position: relative; display: grid; justify-items: center; align-content: start; text-align: center; gap: .5rem; font-size: .86rem; color: var(--text-2); }
+.steps li::before { content: ""; position: absolute; top: 17px; left: -50%; width: 100%; height: 3px; background: var(--line); }
+.steps li:first-child::before { display: none; }
+.steps .dot { position: relative; z-index: 1; width: 36px; height: 36px; border-radius: 50%; background: #fff; border: 3px solid var(--line); display: grid; place-items: center; color: #A9ACB2; }
+.steps .done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.steps .done::before, .steps .now::before { background: var(--ok); }
+.steps .now .dot { border-color: var(--ok); color: var(--ok); }
+.steps b { color: var(--text); display: block; }
+.steps small { display: block; font-size: .85em; }
+
+.mp__ret { display: flex; gap: .75rem; align-items: center; margin-top: 1rem; }
+.mp__ret svg { flex: none; }
+.mp__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; margin-top: 1.25rem; align-items: start; }
+.mp__grid h2 { font-family: var(--font-body); font-size: 1.05rem; line-height: 1.3; margin: 0 0 1rem; }
+.mp .line { margin-bottom: .8rem; }
+.mp .sum { border-top: 1px solid var(--line); padding-top: .9rem; margin-top: 1rem; }
+
+.ev { list-style: none; margin: 0 0 1.4rem .4rem; padding: 0 0 0 1.4rem; border-left: 2px solid var(--line); display: grid; gap: 1.2rem; }
+.ev li { display: grid; position: relative; }
+.ev li::before { content: ""; position: absolute; left: calc(-1.4rem - 7px); top: 4px; width: 12px; height: 12px; border-radius: 50%; background: #C9CBCF; }
+.ev .on::before { background: var(--ok); box-shadow: 0 0 0 4px rgba(30, 142, 78, .18); }
+.ev small, .ev span { color: var(--text-2); font-size: .85rem; line-height: 1.45; }
+.mp__store { display: grid; gap: .15rem; font-size: .9rem; line-height: 1.5; border-top: 1px solid var(--line); padding-top: 1rem; }
+.mp__store span { color: var(--text-2); }
+.mp__store a { justify-self: start; margin-top: .3rem; font-weight: 600; }
+
+.ac { list-style: none; border-top: 1px solid var(--line); margin: 1.2rem 0 0; padding: 0; }
+.ac a { display: flex; gap: .9rem; align-items: center; padding: .85rem 0; border-bottom: 1px solid var(--line); }
+.ac li:last-child a { border: 0; padding-bottom: 0; }
+.ac a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.ac span { display: grid; }
+.ac b { font-size: .93rem; }
+.ac small { color: var(--text-2); font-size: .82rem; }
+.ac svg { color: var(--brand); flex: none; }
+.mp__leg { font-size: .88rem; color: var(--text-2); margin: 1.5rem 0 0; line-height: 1.6; }
+
+.mp__find { max-width: 560px; margin: 1.1rem auto 0; }
+.mp__intro { color: var(--text-2); line-height: 1.6; margin: .9rem 0 1.5rem; }
+.mp__find form { display: grid; gap: 1.1rem; padding: 1.75rem; }
+
+@media (max-width: 900px) {
+  .mp__grid { grid-template-columns: minmax(0, 1fr); }
+  .steps { padding: 1.3rem .4rem; }
+  .steps li { font-size: .74rem; }
+  .mp__find form { padding: 1.35rem; }
+}
+</style>

@@ -1,0 +1,39 @@
+---
+/** Corregir la dirección de un pedido que todavía no se ha preparado. */
+import MainLayout from "../../layouts/MainLayout.astro";
+import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
+import AddressForm from "../../components/order/AddressForm";
+import { orderView } from "../../lib/commerce/customer-order";
+import { loadMyOrder } from "../../lib/commerce/my-order";
+import { SITE, whatsappUrl } from "../../lib/site";
+
+const mine = await loadMyOrder(Astro.cookies);
+if (!mine) return Astro.redirect("/mi-pedido?ir=direccion", 303);
+const { order: o } = mine;
+const a = o.shippingAddress;
+const open = orderView(o, mine.events, mine.returns).canChangeAddress && a;
+---
+
+<MainLayout title="Cambiar la dirección | MOTOKASS" noindex>
+  <div class="container dir">
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Mi pedido", href: "/mi-pedido" }, { label: "Cambiar la dirección" }]} />
+    <h1 class="page-title">Cambiar la dirección</h1>
+    <p class="is-muted">Pedido {o.orderNumber}</p>
+    {open ? (
+      <AddressForm client:load address={{ postalCode: a.postalCode, city: a.city, line1: [a.line1, a.line2].filter(Boolean).join(", ") }} phone={o.customerPhone ?? ""} />
+    ) : (
+      <div class="card">
+        <p><b>Ya no se puede cambiar desde aquí.</b> {o.deliveryMethod === "pickup" ? "Este pedido se recoge en la tienda." : "Lo estamos preparando o ya ha salido."} Escríbenos cuanto antes y miramos si llegamos a tiempo.</p>
+        <p class="dir__ctas"><a class="btn btn--dark" href={whatsappUrl(`Hola, necesito cambiar la dirección del pedido ${o.orderNumber}: `)} target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a><a class="btn btn--outline" href={`tel:${SITE.phone}`}>{SITE.phoneDisplay}</a></p>
+      </div>
+    )}
+  </div>
+</MainLayout>
+
+<style>
+.dir { max-width: 724px; padding-top: 1.1rem; padding-bottom: 4rem; }
+.dir h1 { margin: 1.1rem 0 .7rem; }
+.dir > p { margin: 0 0 1.5rem; }
+.dir .card p { margin: 0; line-height: 1.6; }
+.dir .card .dir__ctas { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.2rem; }
+</style>

@@ -34,7 +34,8 @@ function trackOnce(key: string, fn: () => void) {
   fn();
 }
 
-export default function CheckoutSuccess({ invoices = false }: { invoices?: boolean }) {
+/** `serverMeasured`: la compra ya la manda el servidor a Google Analytics (lib/commerce/measure). */
+export default function CheckoutSuccess({ invoices = false, serverMeasured = false }: { invoices?: boolean; serverMeasured?: boolean }) {
   const [view, setView] = useState<View>({ kind: "loading" });
   const attempt = useRef(0);
   const timer = useRef<number | undefined>(undefined);
@@ -82,7 +83,7 @@ export default function CheckoutSuccess({ invoices = false }: { invoices?: boole
       clearDraft();
       clearPendingOrder(access.current?.order);
     }
-    if (order.state === "paid") {
+    if (order.state === "paid" && !serverMeasured) {
       trackOnce(`mk_purchase_${order.orderNumber}`, () =>
         track("purchase", {
           transaction_id: order.orderNumber, value: order.total, shipping: order.shippingAmount, tax: order.taxAmount,

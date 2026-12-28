@@ -11,9 +11,9 @@ const quote = {
 };
 const TOWNS: Record<string, string[]> = { '05001': ['Ávila'], '05400': ['Arenas de San Pedro', 'Guisando'] };
 
-function mockFetch(checkout: () => Promise<Response> = () => Promise.reject(new Error('no debería llamarse'))) {
+function mockFetch(checkout: () => Promise<Response> = () => Promise.reject(new Error('no debería llamarse')), over = {}) {
   return vi.fn((url: string) => {
-    if (url === '/api/checkout/quote') return Promise.resolve(new Response(JSON.stringify(quote), { status: 200 }));
+    if (url === '/api/checkout/quote') return Promise.resolve(new Response(JSON.stringify({ ...quote, ...over }), { status: 200 }));
     if (url === '/api/checkout') return checkout();
     if (url === '/cp/05.json') return Promise.resolve(new Response(JSON.stringify(TOWNS), { status: 200 }));
     return Promise.resolve(new Response('{}', { status: 200 }));
@@ -126,6 +126,18 @@ describe('CheckoutPage', () => {
       resolve(new Response(JSON.stringify({ url: 'https://checkout.stripe.com/c/pay/cs_1', orderId: 'o1', accessToken: 'a'.repeat(64), orderNumber: 'MK-2026-000001', total: 54.95 }), { status: 200 }));
     });
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/c/pay/cs_1'));
+  });
+
+  it('por encima del límite del ticket pide los datos de factura sin poder quitarlos', async () => {
+    const f = mockFetch(undefined, { total: 3000.01 });
+    vi.stubGlobal('fetch', f);
+    render(<CheckoutPage now={NOW} helpUrl="x" />);
+    const pay = await screen.findByRole('button', { name: /Pagar 3\.000,01/ });
+    expect(screen.getByLabelText(/llevan factura con tu nombre y tu NIF/)).toBeDisabled();
+    await fillForm();
+    fireEvent.click(pay);
+    expect(await screen.findByText(/Revisa el NIF/)).toBeInTheDocument();
+    expect(calls(f, '/api/checkout')).toHaveLength(0);
   });
 
   it('si el servidor lo rechaza lo explica, y lo escrito no se pierde al volver', async () => {

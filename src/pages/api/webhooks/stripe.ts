@@ -8,12 +8,12 @@ export const prerender = false;
 
 import type { APIRoute } from "astro";
 import { processStripeWebhook } from "@/lib/commerce/stripe-webhook";
-import { getWebhookDeps, json } from "@/lib/commerce/server";
+import { getSiteUrl, getWebhookDeps, json } from "@/lib/commerce/server";
 
 export const POST: APIRoute = async ({ request }) => {
   let deps;
   try {
-    deps = await getWebhookDeps();
+    deps = await getWebhookDeps(getSiteUrl(request));
   } catch (err) {
     console.error("[stripe-webhook] configuración incompleta", (err as Error)?.message);
     return json({ error: "not_configured" }, 503);

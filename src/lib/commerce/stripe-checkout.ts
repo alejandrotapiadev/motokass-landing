@@ -92,6 +92,10 @@ export interface PaymentGateway {
   createCheckoutSession(params: Stripe.Checkout.SessionCreateParams, idempotencyKey: string): Promise<{ id: string; url: string | null }>;
   /** Expira una sesión abierta. 'expired' si ya no se puede pagar; 'not_open' si se completó. */
   expireCheckoutSession(sessionId: string): Promise<"expired" | "not_open">;
+  /** Devuelve dinero al mismo medio de pago. La misma clave nunca devuelve dos veces. */
+  refund(paymentIntentId: string, amountCents: number, idempotencyKey: string): Promise<{ id: string }>;
+  /** Compras pagadas y devoluciones desde un momento (epoch en segundos), para la conciliación. */
+  recentActivity(since: number): Promise<{ sessions: Stripe.Checkout.Session[]; refunds: { paymentIntentId: string; refundedCents: number }[] }>;
 }
 
 export function stripeGateway(stripe: Stripe): PaymentGateway {
@@ -106,6 +110,23 @@ export function stripeGateway(stripe: Stripe): PaymentGateway {
       if (s.status !== "open") return "not_open";
       await stripe.checkout.sessions.expire(sessionId);
       return "expired";
+    },
+    async refund(paymentIntentId, amountCents, idempotencyKey) {
+      const r = await stripe.refunds.create({ payment_intent: paymentIntentId, amount: amountCents, reason: "requested_by_customer" }, { idempotencyKey });
+      return { id: r.id };
+    },
+    async recentActivity(since) {
+      const sessions: Stripe.Checkout.Session[] = [];
+      for await (const s of stripe.checkout.sessions.list({ created: { gte: since }, status: "complete", limit: 100 })) {
+        if (s.payment_status !== "unpaid") sessions.push(s);
+      }
+      // Cada cargo trae el total devuelto hasta ahora: con el último basta
+      const refunds = new Map<string, number>();
+      for await (const r of stripe.refunds.list({ created: { gte: since }, limit: 100, expand: ["data.charge"] })) {
+        const pi = idOf(r.payment_intent);
+        if (pi && r.charge && typeof r.charge === "object") refunds.set(pi, r.charge.amount_refunded);
+      }
+      return { sessions, refunds: [...refunds].map(([paymentIntentId, refundedCents]) => ({ paymentIntentId, refundedCents })) };
     },
   };
 }

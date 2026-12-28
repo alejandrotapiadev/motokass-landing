@@ -1,6 +1,7 @@
 /**
  * Conversión fila Supabase → EquipmentProduct (función pura, testeable).
  */
+import { compareSizes } from "./sizes";
 import type { Availability, EquipmentBadge, EquipmentProduct, FaqItem, ProductColor, ProductVariant } from "./types";
 import { productUrl } from "./equipment-categories";
 import { isUseSlug } from "./equipment-uses";
@@ -101,9 +102,7 @@ export function rowToEquipment(row: EquipmentRow): EquipmentProduct {
   const stock = variants.length ? variants.reduce((s, v) => s + v.stock, 0) : row.stock ?? 0;
 
   // Tallas/colores: si no vienen explícitos, se derivan de las variantes.
-  const sizes = row.sizes?.length
-    ? row.sizes
-    : [...new Set(variants.map((v) => v.size).filter(Boolean) as string[])];
+  const sizes = [...new Set(row.sizes?.length ? row.sizes : (variants.map((v) => v.size).filter(Boolean) as string[]))].sort(compareSizes);
   const colors: ProductColor[] = row.colors?.length
     ? row.colors
     : [...new Set(variants.map((v) => v.color).filter(Boolean) as string[])].map((name) => ({ name }));

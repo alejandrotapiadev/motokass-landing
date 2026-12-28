@@ -316,6 +316,7 @@ img { max-width: 100%; }
 .sum .is-total { border-top: 1px solid var(--line); padding-top: .8rem; font-size: 1.2rem; font-weight: 800; }
 
 .notice { border-radius: var(--radius); padding: .8rem .95rem; font-size: .9rem; line-height: 1.5; margin: 0; background: var(--paper-2); }
+.notice svg { flex-shrink: 0; }
 .notice--ok { background: #EAF7EF; color: #13643A; }
 .notice--warn { background: #FFF6E0; color: #7A5200; }
 .notice--error { background: #FCEBEA; color: #8E1B15; }

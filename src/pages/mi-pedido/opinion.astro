@@ -1,0 +1,125 @@
+---
+/**
+ * Opinar sobre lo comprado. Formulario HTML normal: solo llega aquí quien
+ * tiene el pedido abierto, así que todas las opiniones son de compradores.
+ */
+import MainLayout from "../../layouts/MainLayout.astro";
+import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
+import Icon from "../../components/ui/Icon.astro";
+import { photoSrc } from "../../lib/catalog/images";
+import { orderView } from "../../lib/commerce/customer-order";
+import { loadMyOrder } from "../../lib/commerce/my-order";
+import { getAftersalesRepo, isSameOrigin } from "../../lib/commerce/server";
+
+const mine = await loadMyOrder(Astro.cookies);
+if (!mine) return Astro.redirect("/mi-pedido?ir=opinion", 303);
+const { order: o } = mine;
+const repo = await getAftersalesRepo();
+const open = orderView(o, mine.events, mine.returns).canReview;
+
+const text = (d: FormData, k: string, max: number) => String(d.get(k) ?? "").trim().slice(0, max) || null;
+let error: string | null = null;
+let sentItem: string | null = null;
+let form: FormData | null = null;
+
+if (Astro.request.method === "POST") {
+  if (!isSameOrigin(Astro.request)) return new Response("Forbidden", { status: 403 });
+  form = await Astro.request.formData();
+  sentItem = String(form.get("item") ?? "");
+  const rating = Number(form.get("nota"));
+  const author = text(form, "nombre", 40);
+  const fit = text(form, "talla", 10);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) error = "Marca cuántas estrellas le das.";
+  else if (!author || author.length < 2) error = "Escribe el nombre con el que quieres firmar.";
+  else if (!o.items.some((i) => i.id === sentItem)) error = "No encontramos ese artículo en tu pedido.";
+  else {
+    try {
+      const r = await repo.submitReview({
+        orderId: o.id, orderItemId: sentItem, rating, title: text(form, "titulo", 80), body: text(form, "texto", 2000),
+        fit: fit && ["small", "exact", "large"].includes(fit) ? fit : null, authorName: author,
+      });
+      if (r === "created" || r === "exists") return Astro.redirect("/mi-pedido?ok=opinion", 303);
+      error = "Podrás opinar cuando hayas recibido el pedido.";
+    } catch (e) {
+      console.error("[mi-pedido/opinion]", (e as Error).message);
+      error = "No hemos podido guardar tu opinión. Prueba otra vez.";
+    }
+  }
+  Astro.response.status = 400;
+}
+
+const reviewed = open ? await repo.reviewedItems(o.id) : [];
+const pending = open ? o.items.filter((i) => i.productId && !reviewed.includes(i.id)) : [];
+const stars = Number(Astro.url.searchParams.get("nota")) || 0;
+const words = ["Muy mal", "Mal", "Normal", "Bien", "Muy bien"];
+const fits = [["small", "Pequeño"], ["exact", "Exacto"], ["large", "Grande"]];
+const value = (item: string, key: string, fallback = "") => (sentItem === item ? String(form?.get(key) ?? "") : fallback);
+---
+
+<MainLayout title="Dejar mi opinión | MOTOKASS" noindex>
+  <div class="container op">
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Mi pedido", href: "/mi-pedido" }, { label: "Dejar mi opinión" }]} />
+    <h1 class="page-title">¿Qué te ha parecido?</h1>
+    {pending.length ? (
+      <>
+        <p class="op__intro">Tu opinión ayuda a otros a elegir. Publicamos todas, buenas y malas, con el nombre que tú pongas.</p>
+        {pending.map((i, n) => (
+          <form class="card" method="post" action="/mi-pedido/opinion">
+            <input type="hidden" name="item" value={i.id} />
+            <div class="line line--sm">
+              <span class="line__img">{i.imageUrl ? <img src={photoSrc(i.imageUrl, 400)} alt="" width="64" height="64" /> : <Icon name="bag" size={26} strokeWidth={1.2} />}</span>
+              <div><b>{i.name}</b><small>{[i.brand, i.variantName].filter(Boolean).join(" · ")}</small></div>
+            </div>
+            {error && sentItem === i.id && <p class="notice notice--error" role="alert">{error}</p>}
+            <fieldset class="op__stars">
+              <legend>¿Cuántas estrellas le das?</legend>
+              {/* De 5 a 1 en el HTML para poder pintar las anteriores solo con CSS */}
+              {[5, 4, 3, 2, 1].map((s) => (
+                <><input type="radio" id={`n${i.id}-${s}`} name="nota" value={s} checked={String(s) === value(i.id, "nota", n === 0 && stars ? String(stars) : "")} required /><label for={`n${i.id}-${s}`} title={words[s - 1]}><span class="sr-only">{s} de 5: {words[s - 1]}</span><Icon name="star" size={34} strokeWidth={1.4} /></label></>
+              ))}
+            </fieldset>
+            {i.size && (
+              <fieldset class="op__fit">
+                <legend>¿Cómo talla? <small>Compraste la {i.size}</small></legend>
+                {fits.map(([id, label]) => <label><input type="radio" name="talla" value={id} checked={value(i.id, "talla") === id} /><span>{label}</span></label>)}
+              </fieldset>
+            )}
+            <label class="field">Título (opcional)<input name="titulo" maxlength="80" value={value(i.id, "titulo")} /></label>
+            <label class="field">Cuéntanos más (opcional)<textarea name="texto" rows="4" maxlength="2000" placeholder="¿Para qué lo usas? ¿Qué te gusta y qué no?" set:text={value(i.id, "texto")} /></label>
+            <label class="field">Tu nombre<input name="nombre" maxlength="40" value={value(i.id, "nombre", o.customerName.split(" ")[0])} autocomplete="given-name" required /><small>Es lo único tuyo que se publica.</small></label>
+            <button class="btn btn--accent">Enviar mi opinión</button>
+          </form>
+        ))}
+        <p class="is-muted op__foot">La leemos antes de publicarla y solo quitamos insultos y datos personales. No damos nada a cambio de una buena nota.</p>
+      </>
+    ) : (
+      <div class="card"><p>{open ? "Ya nos has dado tu opinión de todo lo que compraste. Gracias." : "Podrás opinar cuando hayas recibido el pedido."}</p><a class="btn btn--dark" href="/mi-pedido">Ver mi pedido</a></div>
+    )}
+  </div>
+</MainLayout>
+
+<style>
+.op { max-width: 724px; padding-top: 1.1rem; padding-bottom: 4rem; }
+.op h1 { margin: 1.1rem 0 .7rem; }
+.op__intro { color: var(--text-2); line-height: 1.6; margin: 0 0 1.5rem; }
+.op .card { display: grid; gap: 1.2rem; margin-bottom: 1.25rem; justify-items: start; }
+.op .card > .line, .op .card > .field, .op .card > .notice { width: 100%; }
+.op .card p { margin: 0; }
+.op fieldset { border: 0; margin: 0; padding: 0; }
+.op legend { font-size: .92rem; font-weight: 600; margin-bottom: .5rem; padding: 0; }
+.op legend small { font-weight: 500; color: var(--text-2); margin-left: .4rem; }
+
+.op__stars { display: flex; flex-direction: row-reverse; justify-content: flex-end; }
+.op__stars input { position: absolute; opacity: 0; }
+.op__stars label { color: #C9CBCF; cursor: pointer; padding: .25rem .25rem .25rem 0; }
+.op__stars input:checked ~ label, .op__stars label:hover, .op__stars label:hover ~ label { color: var(--accent); }
+.op__stars input:checked ~ label :global(svg), .op__stars label:hover :global(svg), .op__stars label:hover ~ label :global(svg) { fill: currentColor; }
+.op__stars input:focus-visible + label { outline: 2px solid var(--brand-2); outline-offset: 2px; border-radius: 4px; }
+
+.op__fit label { position: relative; display: inline-block; margin-right: .5rem; cursor: pointer; }
+.op__fit input { position: absolute; inset: 0; opacity: 0; margin: 0; }
+.op__fit span { display: block; border: 1.5px solid var(--line); border-radius: 999px; padding: .65rem 1.1rem; font-size: .88rem; font-weight: 600; }
+.op__fit input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+.op__fit input:focus-visible + span { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+.op__foot { font-size: .86rem; line-height: 1.6; }
+</style>

@@ -25,15 +25,16 @@ interface Props {
   /** Enlace de WhatsApp con el producto ya escrito; se le añade la talla. */
   helpUrl: string;
   initialSize?: string | null;
+  initialColor?: string | null;
   now?: number;
 }
 
 const PAY = STORE_CONFIG.paymentMethods.flatMap((m) => (m === "Tarjeta" ? ["Visa", "Mastercard"] : [m]));
 
-export default function ProductDetail({ product: p, guide = null, helpUrl, initialSize = null, now: serverNow = Date.now() }: Props) {
+export default function ProductDetail({ product: p, guide = null, helpUrl, initialSize = null, initialColor = null, now: serverNow = Date.now() }: Props) {
   // Color inicial: el primero con stock (o con la talla que se pide), para no abrir en algo agotado.
   const [color, setColor] = useState<string | null>(
-    (p.colors.find((c) => variantStock(p, c.name, initialSize) > 0) ?? p.colors.find((c) => variantStock(p, c.name, null) > 0) ?? p.colors[0])?.name ?? null,
+    (p.colors.find((c) => c.name === initialColor) ?? p.colors.find((c) => variantStock(p, c.name, initialSize) > 0) ?? p.colors.find((c) => variantStock(p, c.name, null) > 0) ?? p.colors[0])?.name ?? null,
   );
   // Talla única: se preselecciona solo si tiene stock.
   const [size, setSize] = useState<string | null>(() => {

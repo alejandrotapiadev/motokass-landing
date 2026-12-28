@@ -1,0 +1,142 @@
+---
+/**
+ * «Desistir del contrato aquí» (art. 106 bis de la Ley de consumidores).
+ *
+ * Funciona sin JavaScript y sin iniciar sesión, y pide solo lo imprescindible:
+ * la ley no deja que anular sea más difícil que comprar. El resultado sale en
+ * la misma respuesta y el justificante llega por email.
+ */
+import MainLayout from "../layouts/MainLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import Icon from "../components/ui/Icon.astro";
+import { formatPrice } from "../lib/catalog/types";
+import { exactTime, withdrawalSteps } from "../lib/commerce/aftersales-emails";
+import type { AftersalesRepo } from "../lib/commerce/aftersales-repo";
+import { fieldErrors } from "../lib/commerce/checkout-schema";
+import { currentOrder } from "../lib/commerce/order-access";
+import { refundBreakdown, returnWindow } from "../lib/commerce/returns";
+import { emailLinks, getAftersalesRepo, getOrdersRepo, getSiteUrl, sendWithResend, storeEmail } from "../lib/commerce/server";
+import { STORE_CONFIG } from "../lib/commerce/store-config";
+import { registerWithdrawal, withdrawalSchema, type WithdrawalResult } from "../lib/commerce/withdrawal-service";
+import { parseInline } from "../lib/legal/text";
+import { getClientIp, isRateLimited } from "../lib/rateLimit";
+import { SITE } from "../lib/site";
+
+const HOUR = 3_600_000;
+const values = { name: "", orderNumber: "", email: "", details: "" };
+let errors: Record<string, string> = {};
+let failed = false;
+let result: WithdrawalResult | null = null;
+let refund: number | null = null;
+
+if (Astro.request.method === "POST") {
+  const data = await Astro.request.formData();
+  for (const k of Object.keys(values) as (keyof typeof values)[]) values[k] = String(data.get(k) ?? "").slice(0, 1000);
+  const parsed = withdrawalSchema.safeParse(values);
+  // Límite amplio: frena el envío masivo de justificantes sin estorbar a nadie
+  const blocked = isRateLimited(`desistir:${getClientIp(Astro.request)}`, { max: 15, windowMs: HOUR }) || isRateLimited(`desistir:${values.email.trim().toLowerCase()}`, { max: 6, windowMs: HOUR });
+  if (!parsed.success) {
+    errors = fieldErrors(parsed.error);
+    Astro.response.status = 400;
+  } else if (blocked) {
+    failed = true;
+    Astro.response.status = 429;
+  } else {
+    const aftersales: AftersalesRepo | null = await getAftersalesRepo().catch(() => null);
+    result = await registerWithdrawal(parsed.data, { aftersales, send: sendWithResend, storeEmail: storeEmail(), links: emailLinks(getSiteUrl(Astro.request)) });
+    if (!result) {
+      failed = true;
+      Astro.response.status = 503;
+    } else if (result.orderId && !result.receipt.details) {
+      const o = await (await getOrdersRepo()).getOrder(result.orderId).catch(() => null);
+      if (o) refund = refundBreakdown(o, { kind: "withdrawal", reason: null, labelCost: 0, beforeShipping: returnWindow(o).beforeShipping, withinLegalPeriod: true, items: o.items.map((i) => ({ orderItemId: i.id, quantity: i.quantity })) }).total;
+    }
+  }
+} else {
+  // Con el pedido abierto, los datos salen ya escritos
+  const id = currentOrder(Astro.cookies);
+  const o = id ? await getOrdersRepo().then((r) => r.getOrder(id)).catch(() => null) : null;
+  if (o) Object.assign(values, { name: o.customerName, orderNumber: o.orderNumber, email: o.customerEmail });
+}
+
+const r = result?.receipt;
+const days = STORE_CONFIG.returns?.withdrawalDays ?? 14;
+---
+
+<MainLayout title="Desistir del contrato aquí | MOTOKASS" description="Formulario para desistir de una compra en motokass.com en los 14 días naturales desde que la recibes." noindex>
+  <div class="container"><div class="des">
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Desistir del contrato" }]} />
+    {r ? (
+      <>
+        <span class="des__ok"><Icon name="check" size={28} strokeWidth={2.6} /></span>
+        <h1 class="page-title">Hemos recibido tu desistimiento</h1>
+        <p class="des__intro">
+          {result!.emailed ? <>Te acabamos de mandar el justificante a <b>{r.email}</b>. Guárdalo.</> : <>Ha quedado registrado, pero el justificante no ha salido todavía. Te lo mandamos a <b>{r.email}</b> en cuanto podamos. Mientras, guarda o imprime esta página.</>}
+        </p>
+        <dl class="card des__data">
+          <div><dt>Fecha y hora</dt><dd>{exactTime(r.at)}</dd></div>
+          {r.number && <div><dt>Justificante</dt><dd>{r.number}</dd></div>}
+          <div><dt>Pedido</dt><dd>{r.orderNumber} · {r.details ?? "Todo el pedido"}</dd></div>
+          <div><dt>Cliente</dt><dd>{r.name}</dd></div>
+          {refund != null && refund > 0 && <div><dt>Devolvemos</dt><dd>{formatPrice(refund)}, por el mismo medio de pago</dd></div>}
+        </dl>
+        <h2 class="sub-title">Qué tienes que hacer</h2>
+        <ol>{withdrawalSteps(r.at).map((s) => <li>{parseInline(s).map((p) => (p.bold ? <b>{p.text}</b> : p.text))}</li>)}</ol>
+        <p class="is-muted">Nuestra dirección: {SITE.name}, {SITE.address.street}, {SITE.address.postalCode} {SITE.address.city}. Pon el número de pedido dentro de la caja. Si quieres nuestra etiqueta, contesta al email del justificante y te la mandamos.</p>
+      </>
+    ) : (
+      <>
+        <h1 class="page-title">Desistir del contrato aquí</h1>
+        <p class="des__intro">Tienes {days} días naturales desde que recibes el pedido para echarte atrás, sin dar explicaciones. Solo necesitamos estos datos.</p>
+        {failed && (
+          <div class="notice notice--error" role="alert">
+            <b>No hemos podido registrarlo.</b> Escríbenos a <a class="link" href={`mailto:${SITE.email}?subject=${encodeURIComponent(`Desistimiento del pedido ${values.orderNumber}`)}&body=${encodeURIComponent(`Comunico que desisto de mi contrato de venta del pedido ${values.orderNumber}.\n\nNombre: ${values.name}\nEmail: ${values.email}\n${values.details}`)}`}>{SITE.email}</a>: vale igual y cuenta desde que lo mandas.
+          </div>
+        )}
+        <form class="card" method="post" action="/desistir">
+          <label class="field">Nombre y apellidos
+            <input name="name" value={values.name} autocomplete="name" maxlength="120" required aria-invalid={errors.name ? "true" : undefined} />
+            {errors.name && <span class="field__error" role="alert">{errors.name}</span>}
+          </label>
+          <label class="field">Número de pedido
+            <input name="orderNumber" value={values.orderNumber} autocomplete="off" spellcheck="false" maxlength="40" required aria-invalid={errors.orderNumber ? "true" : undefined} />
+            {errors.orderNumber ? <span class="field__error" role="alert">{errors.orderNumber}</span> : <small>Está en el email de confirmación.</small>}
+          </label>
+          <label class="field">Email donde quieres recibir el justificante
+            <input name="email" type="email" value={values.email} autocomplete="email" maxlength="254" required aria-invalid={errors.email ? "true" : undefined} />
+            {errors.email && <span class="field__error" role="alert">{errors.email}</span>}
+          </label>
+          <label class="field">¿Todo el pedido o una parte? (opcional)
+            <input name="details" value={values.details} maxlength="1000" placeholder="Todo el pedido" />
+            <small>Si es solo una parte, escribe qué artículos.</small>
+          </label>
+          <button class="btn btn--dark btn--block">Confirmar desistimiento</button>
+        </form>
+        <p class="des__note">¿Solo quieres otra talla? <a class="link" href="/mi-pedido/cambios">Pide un cambio</a>, que es más rápido. Las condiciones completas están en <a class="link" href="/condiciones-venta#desistimiento">Derecho de desistimiento</a>.</p>
+      </>
+    )}
+  </div></div>
+</MainLayout>
+
+<style>
+.des { max-width: 660px; margin: 0 auto; padding-top: 1.1rem; padding-bottom: 4rem; }
+.des h1 { margin-top: 1.1rem; }
+.des__intro { color: var(--text-2); line-height: 1.65; margin: 1rem 0 1.6rem; }
+.des__intro b { color: var(--text); }
+.des form { display: grid; gap: 1.1rem; padding: 1.75rem; }
+.des .notice { margin-bottom: 1.25rem; }
+.des__note { font-size: .9rem; color: var(--text-2); line-height: 1.6; }
+.des__ok { width: 56px; height: 56px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; margin-top: 1.4rem; }
+.des__data { margin: 0; padding: .75rem 1.5rem; }
+.des__data div { display: grid; grid-template-columns: 160px 1fr; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.des__data div:last-child { border: 0; }
+.des__data dt { color: var(--text-2); }
+.des__data dd { margin: 0; font-weight: 700; }
+.des .sub-title { margin-top: 2rem; }
+.des ol { line-height: 1.65; padding-left: 1.2rem; display: grid; gap: .6rem; margin: 1rem 0 1.5rem; }
+.des ol + p { font-size: .92rem; line-height: 1.6; }
+@media (max-width: 600px) {
+  .des form { padding: 1.35rem; }
+  .des__data div { grid-template-columns: 1fr; gap: .15rem; }
+}
+</style>

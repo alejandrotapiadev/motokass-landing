@@ -39,10 +39,12 @@ function consentAccepted(): boolean {
   }
 }
 
-/** Id anónimo de GA para que el servidor pueda medir la compra. Solo con permiso. */
+/** Id anónimo de GA («cliente|sesión») para que el servidor pueda medir la compra. Solo con permiso. */
 export function readGaClientId(): string | null {
   if (typeof document === "undefined" || !consentAccepted()) return null;
-  return document.cookie.match(/(?:^|;\s*)_ga=GA\d+\.\d+\.(\d+\.\d+)/)?.[1] ?? null;
+  const client = document.cookie.match(/(?:^|;\s*)_ga=GA\d+\.\d+\.(\d+\.\d+)/)?.[1];
+  const session = document.cookie.match(/(?:^|;\s*)_ga_[A-Z0-9]+=GS\d+\.\d+\.s?(\d+)/)?.[1];
+  return client ? `${client}${session ? `|${session}` : ""}` : null;
 }
 
 function deleteGaCookies(): void {

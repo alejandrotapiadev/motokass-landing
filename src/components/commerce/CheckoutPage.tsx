@@ -11,7 +11,7 @@ import type { LineIssue } from "../../lib/commerce/pricing";
 import { betweenDays, pickupPromise, readyText, shippingPromise } from "../../lib/commerce/delivery";
 import { checkPostalCode } from "../../lib/commerce/postal";
 import { readPostal, savePostal } from "../../lib/commerce/saved-postal";
-import { STORE_CONFIG, isFreeShipping, type DeliveryMethod, type StoreConfig } from "../../lib/commerce/store-config";
+import { STORE_CONFIG, isFreeShipping, needsFullInvoice, type DeliveryMethod, type StoreConfig } from "../../lib/commerce/store-config";
 import { clearPendingOrder, readPendingOrder, savePendingOrder } from "../../lib/commerce/pending-order";
 import { formatPrice } from "../../lib/catalog/types";
 import { SITE } from "../../lib/site";
@@ -105,7 +105,8 @@ export default function CheckoutPage({ now: serverNow, helpUrl, storePhoto, conf
     if (failed) root.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [failed]);
 
-  const requestOf = (f: CheckoutForm) => buildRequest(f, { delivery, items, idempotencyKey: idempotencyKey.current ?? "0".repeat(16), gaClientId: null });
+  const mustInvoice = quote != null && needsFullInvoice(quote.total, config);
+  const requestOf = (f: CheckoutForm) => buildRequest({ ...f, invoice: f.invoice || mustInvoice }, { delivery, items, idempotencyKey: idempotencyKey.current ?? "0".repeat(16), gaClientId: null });
   const validate = (f: CheckoutForm): Record<string, string> => {
     const parsed = checkoutRequestSchema.safeParse(requestOf(f));
     const found = parsed.success ? {} : fieldErrors(parsed.error);
@@ -121,7 +122,7 @@ export default function CheckoutPage({ now: serverNow, helpUrl, storePhoto, conf
     if (failed.form === form) return failed.errors;
     const now = validate(form);
     return Object.fromEntries(Object.keys(failed.errors).filter((k) => k in now).map((k) => [k, now[k]]));
-  }, [failed, form, delivery, items]);
+  }, [failed, form, delivery, items, mustInvoice]);
   const message = Object.keys(errors).length ? "Falta algún dato. Te lo hemos marcado en rojo." : formError;
 
   const patch = (p: Partial<CheckoutForm>) => {
@@ -317,16 +318,16 @@ export default function CheckoutPage({ now: serverNow, helpUrl, storePhoto, conf
         <fieldset disabled={busy}>
           <legend><i>3</i>Factura</legend>
           <label className="check">
-            <input type="checkbox" checked={form.invoice} onChange={(e) => patch({ invoice: e.target.checked })} />
-            <span>Necesito factura a nombre de una empresa o autónomo</span>
+            <input type="checkbox" checked={form.invoice || mustInvoice} disabled={mustInvoice} onChange={(e) => patch({ invoice: e.target.checked })} />
+            <span>{mustInvoice ? `Los pedidos de más de ${formatPrice(config.invoices.simplifiedMax)} llevan factura con tu nombre y tu NIF` : "Necesito factura a nombre de una empresa o autónomo"}</span>
           </label>
-          {form.invoice && (
+          {(form.invoice || mustInvoice) && (
             <div className="fields fields--stack co__bill">
               <label className="field">NIF o CIF
                 {input("taxId", "billing.taxId", { autoCapitalize: "characters", maxLength: 20 })}
                 {err("billing.taxId")}
               </label>
-              <label className="field">Nombre o razón social
+              <label className="field">{mustInvoice ? "Nombre completo o razón social" : "Nombre o razón social"}
                 {input("company", "billing.name", { autoComplete: "organization", maxLength: 120 })}
                 {err("billing.name")}
               </label>

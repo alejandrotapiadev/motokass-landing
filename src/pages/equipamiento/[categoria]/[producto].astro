@@ -86,7 +86,7 @@ const parent = spare ? { label: "Recambios", href: "/recambios" } : { label: cat
     </div>
     {product.isMock && <p class="dev-mock-banner">Producto de demostración: no es real</p>}
 
-    <ProductDetail client:load product={product} guide={guide} helpUrl={helpUrl} initialSize={Astro.url.searchParams.get("talla")} now={Date.now()} />
+    <ProductDetail client:load product={product} guide={guide} helpUrl={helpUrl} initialSize={Astro.url.searchParams.get("talla")} initialColor={Astro.url.searchParams.get("color")} now={Date.now()} />
 
     <div class="info">
       <div>

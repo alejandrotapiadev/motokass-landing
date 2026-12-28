@@ -143,13 +143,13 @@ describe("panel y email de envío", () => {
     expect(renderFulfillmentEmail((await repo.getOrder(id))!)).toBeNull();
     await repo.updateFulfillment(id, { status: "shipped", carrier: "InPost", trackingNumber: "<b>X1</b>", trackingUrl: "https://example.com/x" });
     const mail = renderFulfillmentEmail((await repo.getOrder(id))!);
-    expect(mail?.subject).toContain("en camino");
+    expect(mail?.subject).toContain("va de camino");
     expect(mail?.html).toContain("&lt;b&gt;X1&lt;/b&gt;");
     expect(mail?.html).toContain("https://example.com/x");
 
     const pickup = await order({ pickup: true });
     await repo.updateFulfillment(pickup, { status: "ready_for_pickup" });
-    expect(renderFulfillmentEmail((await repo.getOrder(pickup))!)?.subject).toContain("listo para recoger");
+    expect(renderFulfillmentEmail((await repo.getOrder(pickup))!)?.subject).toContain("Ya puedes recoger");
   });
 });
 

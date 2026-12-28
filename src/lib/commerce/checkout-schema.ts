@@ -91,7 +91,7 @@ export const checkoutRequestSchema = z
     notes: optionalText(500),
     acceptTerms: z.boolean(),
     /** Identificador de Google Analytics, solo si el cliente aceptó medir. */
-    gaClientId: z.string().regex(/^\d{1,20}\.\d{1,20}$/).nullable().optional().catch(null),
+    gaClientId: z.string().regex(/^\d{1,20}\.\d{1,20}(\|\d{1,20})?$/).nullable().optional().catch(null),
   })
   // Reglas cruzadas en superRefine para que el formulario muestre todos los errores a la vez.
   .superRefine((body, ctx) => {

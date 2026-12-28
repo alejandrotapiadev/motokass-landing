@@ -72,4 +72,15 @@ describe('GA4', () => {
     track('add_to_cart', { value: 1 });
     expect(calls().length).toBe(before);
   });
+
+  it('el id para medir en el servidor lleva la sesión y solo existe con permiso', async () => {
+    const { readGaClientId } = await freshModules();
+    document.cookie = '_ga=GA1.1.111.222';
+    expect(readGaClientId()).toBeNull();
+    localStorage.setItem('cookie_consent', 'accepted');
+    expect(readGaClientId()).toBe('111.222');
+    document.cookie = '_ga_ABC1234=GS2.1.s1767000000$o1$g1$t1767000100$j60$l0$h0';
+    expect(readGaClientId()).toBe('111.222|1767000000');
+    for (const c of ['_ga', '_ga_ABC1234']) document.cookie = `${c}=; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+  });
 });
