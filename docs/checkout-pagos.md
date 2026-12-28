@@ -147,9 +147,9 @@ datos de pedidos en `/privacidad`, y cuenta Stripe verificada (datos fiscales y 
 ## Producción
 
 1. Ejecutar `20260929_orders.sql` en Supabase (producción).
-2. Variables en Vercel (Production): claves **live** de Stripe, `SITE_URL=https://motokass.com`,
+2. Variables en Vercel (Production): claves **live** de Stripe, `SITE_URL=https://www.motokass.com`,
    `CRON_SECRET`, `STORE_ORDERS_EMAIL`.
-3. Stripe Dashboard (live) → Webhooks → endpoint `https://motokass.com/api/webhooks/stripe`
+3. Stripe Dashboard (live) → Webhooks → endpoint `https://www.motokass.com/api/webhooks/stripe`
    con los eventos: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
    `checkout.session.async_payment_failed`, `checkout.session.expired`,
    `payment_intent.payment_failed`, `charge.refunded` → copiar su `whsec_…`.

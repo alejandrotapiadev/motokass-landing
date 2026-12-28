@@ -32,10 +32,10 @@ beforeEach(() => {
 });
 
 describe('EquipmentListing — categorías', () => {
-  it('muestra Todos + las 7 categorías y marca la activa', () => {
+  it('muestra Todos + las categorías activas y marca la actual', () => {
     renderListing({ products: cascos, categorySlug: 'cascos', categoryName: 'Cascos' });
     const links = within(nav()).getAllByRole('link');
-    expect(links.map((a) => a.textContent)).toEqual(['Todos', 'Cascos', 'Chaquetas', 'Camisetas', 'Guantes', 'Pantalones', 'Botas', 'Accesorios']);
+    expect(links.map((a) => a.textContent)).toEqual(['Todos', 'Cascos', 'Gafas', 'Guantes', 'Botas', 'Chaquetas', 'Pantalones', 'Camisetas', 'Protecciones', 'Accesorios']);
     expect(within(nav()).getByRole('link', { current: 'page' })).toHaveTextContent('Cascos');
     expect(links[0]).toHaveAttribute('href', '/equipamiento');
   });

@@ -56,7 +56,7 @@ export const POST: APIRoute = async ({ request }) => {
             <table cellpadding="0" cellspacing="0" style="margin:0 0 32px;">
               <tr>
                 <td style="background:#1F3F7A;border-radius:8px;">
-                  <a href="https://motokass.com" style="display:inline-block;padding:14px 32px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Visitar MOTOKASS →</a>
+                  <a href="https://www.motokass.com" style="display:inline-block;padding:14px 32px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;">Visitar MOTOKASS →</a>
                 </td>
               </tr>
             </table>

@@ -4,7 +4,7 @@ import react from '@astrojs/react';
 import vercel from '@astrojs/vercel';
 
 export default defineConfig({
-  site: "https://motokass.com",
+  site: "https://www.motokass.com",
   output: "server",
   // Imágenes de astro:assets servidas por la optimización de imágenes de Vercel
   // (/_vercel/image). El endpoint propio de Astro (/_image) descarga el original

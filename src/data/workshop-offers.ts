@@ -3,7 +3,7 @@
  *
  * Vacío a propósito: los precios que había (79 €, 89 €, 39 €) eran de
  * ejemplo y no están confirmados por el cliente. Añadir aquí ofertas reales;
- * la home y /Ofertas las mostrarán automáticamente.
+ * la home y /ofertas las mostrarán automáticamente.
  */
 export interface WorkshopOffer {
   title: string;

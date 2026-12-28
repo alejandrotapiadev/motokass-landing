@@ -2,10 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { getAllMotorcycles, getSegments, getMotorcycleBySlug, getFeaturedMotorcycles, MOTO_SEGMENTS, getMotorcyclesBySegment } from '@/lib/catalog/motorcycles';
 import { rowToEquipment, availabilityFromStock, variantStock } from '@/lib/catalog/equipment-mapper';
 import { applyFilters, computeFacets, sortProducts, paginate, EMPTY_FILTERS, filtersFromParams, filtersToParams } from '@/lib/catalog/equipment-filters';
-import { getActiveCategories, getCategory, getMegaMenu } from '@/lib/catalog/equipment-categories';
+import { getActiveCategories, getCategory, getMegaMenu, sizeGroupOf } from '@/lib/catalog/equipment-categories';
+import { EQUIPMENT_USES, productUses } from '@/lib/catalog/equipment-uses';
+import { cleanMiss } from '@/lib/catalog/search-misses';
 import { discountPercent } from '@/lib/catalog/types';
 import { MOCK_EQUIPMENT } from '@/lib/catalog/equipment.mock';
-import { equipmentToDoc, motorcycleToDoc, blogToDoc, search, parseQuery } from '@/lib/catalog/search';
+import { equipmentToDoc, motorcycleToDoc, blogToDoc, matchCategories, search, parseQuery } from '@/lib/catalog/search';
 
 describe('motorcycles', () => {
   const all = getAllMotorcycles();
@@ -136,15 +138,36 @@ describe('equipment filters', () => {
 
 describe('equipment categories', () => {
   it('activa las categorías de la tienda en el orden de la navegación', () => {
-    expect(getActiveCategories().map((c) => c.slug)).toEqual(['cascos', 'chaquetas', 'camisetas', 'guantes', 'pantalones', 'botas', 'accesorios']);
+    expect(getActiveCategories().map((c) => c.slug)).toEqual(['cascos', 'gafas', 'guantes', 'botas', 'chaquetas', 'pantalones', 'camisetas', 'protecciones', 'accesorios']);
   });
 
-  it('las categorías inactivas no resuelven', () => {
-    expect(getCategory('protecciones')).toBeUndefined();
+  it('una categoría que no existe no resuelve; recambios tiene página propia', () => {
+    expect(getCategory('no-existe')).toBeUndefined();
+    expect(getActiveCategories().some((c) => c.slug === 'recambios')).toBe(false);
+    expect(getCategory('recambios')?.name).toBe('Recambios');
   });
 
-  it('el mega menú tiene columnas Cascos, Ropa, Botas y Accesorios', () => {
-    expect(getMegaMenu().map((c) => c.title)).toEqual(['Cascos', 'Ropa', 'Botas', 'Accesorios']);
+  it('el mega menú enlaza todas las categorías y todos los usos', () => {
+    const hrefs = getMegaMenu().flatMap((c) => c.links.map((l) => l.href));
+    getActiveCategories().forEach((c) => expect(hrefs).toContain(`/equipamiento/${c.slug}`));
+    EQUIPMENT_USES.forEach((u) => expect(hrefs).toContain(`/equipamiento/${u.slug}`));
+  });
+
+  it('ningún uso comparte dirección con una categoría', () => {
+    const cats = new Set([...getActiveCategories().map((c) => c.slug), 'recambios']);
+    EQUIPMENT_USES.forEach((u) => expect(cats.has(u.slug), u.slug).toBe(false));
+  });
+
+  it('una 38 de bota no es una 38 de pantalón', () => {
+    expect(sizeGroupOf('botas', '38')).toBe('bota');
+    expect(sizeGroupOf('pantalones', '38')).toBe('pantalon');
+    expect(sizeGroupOf('pantalones', 'M')).toBe('ropa');
+  });
+
+  it('el uso se deduce del tipo y lo marcado a mano manda', () => {
+    expect(productUses({ uses: [], type: 'off-road', gender: null })).toEqual(['enduro']);
+    expect(productUses({ uses: ['trial'], type: 'off-road', gender: null })).toEqual(['trial']);
+    expect(productUses({ uses: [], type: 'peto', gender: 'infantil' })).toEqual(['infantil']);
   });
 });
 
@@ -156,8 +179,8 @@ describe('global search', () => {
   ];
 
   it('parsea color y talla', () => {
-    expect(parseQuery('guantes talla L')).toEqual({ terms: ['guantes'], colors: [], sizes: ['L'] });
-    expect(parseQuery('casco negro')).toEqual({ terms: ['casco'], colors: ['negro'], sizes: [] });
+    expect(parseQuery('guantes talla L')).toEqual({ terms: ['guantes'], colors: [], sizes: ['L'], numbers: [] });
+    expect(parseQuery('casco negro')).toEqual({ terms: ['casco'], colors: ['negro'], sizes: [], numbers: [] });
   });
 
   it('"casco negro" devuelve solo cascos negros de equipamiento', () => {
@@ -187,6 +210,43 @@ describe('global search', () => {
 
   it('busca también en el blog', () => {
     expect(search(docs, 'trial').groups.blog).toHaveLength(1);
+  });
+
+  it('"bota 44" encuentra botas con la 44 en stock', () => {
+    const r = search(docs, 'bota 44');
+    expect(r.groups.equipment.length).toBeGreaterThan(0);
+    r.groups.equipment.forEach((d) => {
+      expect(d.url).toContain('/botas/');
+      expect(d.sizesInStock).toContain('44');
+    });
+    expect(matchCategories('bota 44')[0]).toEqual({ label: 'Botas en talla 44', url: '/equipamiento/botas?bota=44' });
+  });
+
+  it('entiende singular, plural y sin tilde', () => {
+    for (const q of ['pantalon', 'pantalón', 'pantalones', 'PANTALONES']) {
+      expect(search(docs, q).groups.equipment.length, q).toBeGreaterThan(0);
+    }
+  });
+
+  it('un número de modelo no se confunde con una talla', () => {
+    const r = search(docs, 'MR 300');
+    expect(r.groups.motorcycle.length).toBeGreaterThan(0);
+    r.groups.motorcycle.forEach((d) => expect(d.title).toMatch(/300/));
+  });
+
+  it('perdona una errata solo si no hay nada exacto', () => {
+    expect(search(docs, 'casco').approximate).toBe(false);
+    const r = search(docs, 'cascoo');
+    expect(r.approximate).toBe(true);
+    expect(r.groups.equipment.length).toBeGreaterThan(0);
+    expect(search(docs, 'xyzabc')).toMatchObject({ total: 0, approximate: false });
+  });
+
+  it('las búsquedas sin resultado se guardan sin datos personales', () => {
+    expect(cleanMiss('  Botas FORMA  ')).toBe('botas forma');
+    expect(cleanMiss('ana@example.com')).toBeNull();
+    expect(cleanMiss('653973209')).toBeNull();
+    expect(cleanMiss('44')).toBeNull();
   });
 
   it('consulta vacía no devuelve nada', () => {

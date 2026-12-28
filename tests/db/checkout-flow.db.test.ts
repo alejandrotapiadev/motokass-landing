@@ -22,7 +22,7 @@ const CONFIG: StoreConfig = {
   ...STORE_CONFIG,
   onlinePaymentEnabled: true,
   legalTermsReviewed: true,
-  shipping: { flatRate: 5, freeFrom: 100, deliveryTime: "48 h", zones: "Península", countries: ["ES"] },
+  shipping: { flatRate: 5, freeFrom: 100, deliveryTime: "48 h", businessDays: { min: 2, max: 3 }, zones: "Península", countries: ["ES"] },
   pickupInStore: true,
 };
 

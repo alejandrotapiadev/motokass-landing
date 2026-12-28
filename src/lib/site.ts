@@ -6,9 +6,16 @@
 
 export const SITE = {
   name: "MOTOKASS",
+  /**
+   * Nombre y apellidos (o razón social) del titular. PENDIENTE de que lo
+   * confirme el negocio: mientras sea null no se pueden emitir facturas y el
+   * panel lo muestra en «Listo para abrir».
+   */
+  legalName: null as string | null,
   /** NIF del titular (publicado en /aviso-legal). */
   taxId: "70811225K",
-  url: "https://motokass.com",
+  /** Dirección única de la web: motokass.com (sin www) redirige aquí. */
+  url: "https://www.motokass.com",
   email: "info@motokass.com",
   phone: "+34920254044",
   phoneDisplay: "920 25 40 44",
@@ -27,6 +34,13 @@ export const SITE = {
   },
   googleReviewsUrl:
     "https://www.google.com/maps/place/Moto+Kass/@40.6525761,-4.6877108,17z/data=!3m1!4b1!4m6!3m5!1s0xd40f313ac754745:0xcfeb50ee9c5664c1!8m2!3d40.6525721!4d-4.6851359!16s%2Fg%2F11kl1070yk",
+  /** Horario de tienda (hora local). Lo usan el cálculo de entregas y el JSON-LD. */
+  openingHours: [
+    { days: [1, 2, 3, 4], opens: "10:00", closes: "13:45" },
+    { days: [1, 2, 3, 4], opens: "15:30", closes: "19:00" },
+    { days: [5], opens: "10:00", closes: "14:00" },
+  ],
+  scheduleShort: "L–J 10:00–13:45 y 15:30–19:00 · V 10:00–14:00",
   schedule: [
     { days: "Lunes a jueves", hours: "10:00–13:45 · 15:30–19:00" },
     { days: "Viernes", hours: "10:00–14:00" },
@@ -45,6 +59,11 @@ export const BLOG_ENABLED = false;
  * del sitemap, y /comparar responde 404. Poner a true para reactivarlo.
  */
 export const COMPARE_ENABLED = false;
+
+/** URL absoluta de una ruta de la web (canonical, sitemap, emails). */
+export function absoluteUrl(path: string): string {
+  return new URL(path, SITE.url).toString();
+}
 
 export const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${SITE.geo.lat},${SITE.geo.lng}`;
 

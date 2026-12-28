@@ -5,7 +5,7 @@ import EquipmentListing from "../../../components/commerce/EquipmentListing";
 import Icon from "../../../components/ui/Icon.astro";
 import { getCategory, getActiveCategories } from "../../../lib/catalog/equipment-categories";
 import { getEquipmentByCategory } from "../../../lib/catalog/equipment";
-import { whatsappUrl } from "../../../lib/site";
+import { SITE, whatsappUrl } from "../../../lib/site";
 
 const category = getCategory(Astro.params.categoria ?? "");
 if (!category) return Astro.rewrite("/404");
@@ -26,7 +26,7 @@ const itemList = {
   itemListElement: products.slice(0, 30).map((p, i) => ({
     "@type": "ListItem",
     position: i + 1,
-    url: new URL(p.url, "https://motokass.com").toString(),
+    url: new URL(p.url, SITE.url).toString(),
     name: p.name,
   })),
 };

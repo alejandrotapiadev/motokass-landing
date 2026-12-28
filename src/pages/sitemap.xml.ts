@@ -4,13 +4,12 @@ import { getCollection } from "astro:content";
 import { getAllMotorcycles } from "@/lib/catalog/motorcycles";
 import { getActiveCategories } from "@/lib/catalog/equipment-categories";
 import { getEquipment } from "@/lib/catalog/equipment";
-import { BLOG_ENABLED, COMPARE_ENABLED } from "@/lib/site";
+import { BLOG_ENABLED, COMPARE_ENABLED, SITE } from "@/lib/site";
 
 /**
  * Sitemap dinámico (sustituye al public/sitemap.xml mantenido a mano).
  * Incluye motos, categorías/productos de equipamiento reales y blog.
  */
-const SITE = "https://motokass.com";
 
 interface Entry {
   path: string;
@@ -27,9 +26,9 @@ export const GET: APIRoute = async () => {
     { path: "/catalogo", priority: 0.9, changefreq: "weekly" },
     { path: "/equipamiento", priority: 0.9, changefreq: "weekly" },
     { path: "/taller", priority: 0.8, changefreq: "monthly" },
-    { path: "/Ofertas", priority: 0.8, changefreq: "weekly" },
+    { path: "/ofertas", priority: 0.8, changefreq: "weekly" },
     { path: "/contacto", priority: 0.7, changefreq: "monthly" },
-    { path: "/CitaPrevia", priority: 0.7, changefreq: "monthly" },
+    { path: "/cita-previa", priority: 0.7, changefreq: "monthly" },
     { path: "/faq", priority: 0.6, changefreq: "monthly" },
   ];
 
@@ -71,7 +70,7 @@ export const GET: APIRoute = async () => {
 ${entries
   .map(
     (e) => `  <url>
-    <loc>${SITE}${encodeURI(e.path)}</loc>
+    <loc>${SITE.url}${encodeURI(e.path)}</loc>
     <lastmod>${e.lastmod ?? today}</lastmod>
     <changefreq>${e.changefreq}</changefreq>
     <priority>${e.priority.toFixed(1)}</priority>

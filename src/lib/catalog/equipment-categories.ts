@@ -1,15 +1,22 @@
 /**
  * Categorías de equipamiento — configuración declarativa.
  *
- * Para añadir una categoría nueva (pantalones, protecciones, monos, mochilas,
- * accesorios…) basta con añadir un objeto a EQUIPMENT_CATEGORIES con
- * `active: true`. Rutas, menú, footer, sitemap, filtros y SEO se generan solos.
+ * Para añadir una categoría nueva (monos, mochilas…) basta con añadir un objeto
+ * a EQUIPMENT_CATEGORIES con `active: true`. Rutas, menú, footer, sitemap,
+ * filtros, panel de productos y SEO se generan solos.
  */
+import { EQUIPMENT_USES, useUrl } from "./equipment-uses";
 
 export interface FilterOption {
   value: string;
   label: string;
 }
+
+/** Tipo de talla: decide el filtro («ropa y casco», «bota», «pantalón») y la guía de tallas. */
+export type SizeGroup = "ropa" | "bota" | "pantalon";
+
+/** Medida que se toma el cliente para la guía de tallas. */
+export type MeasureKind = "cabeza" | "mano" | "pie" | "cintura" | "pecho";
 
 export interface EquipmentCategory {
   slug: string;
@@ -19,7 +26,7 @@ export interface EquipmentCategory {
   /** Icono de línea (clave de icons.ts). */
   icon: string;
   /** Grupo del mega menú. */
-  menuGroup: "cascos" | "ropa" | "botas" | "accesorios";
+  menuGroup: "cascos" | "ropa" | "botas" | "accesorios" | "recambios";
   seo: { title: string; description: string };
   h1: string;
   subtitle: string;
@@ -28,13 +35,15 @@ export interface EquipmentCategory {
   types: FilterOption[];
   /** Orden recomendado de tallas para el selector. */
   sizeScale: string[];
+  measure: MeasureKind | null;
   active: boolean;
   order: number;
 }
 
 const APPAREL_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
 const HELMET_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
-const BOOT_SIZES = ["38", "39", "40", "41", "42", "43", "44", "45", "46", "47"];
+const BOOT_SIZES = ["34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48"];
+const PANTS_SIZES = ["28", "30", "32", "34", "36", "38", "40", "42"];
 
 export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
   {
@@ -61,6 +70,7 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
       { value: "adventure", label: "Adventure" },
     ],
     sizeScale: HELMET_SIZES,
+    measure: "cabeza",
     active: true,
     order: 1,
   },
@@ -87,8 +97,9 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
       { value: "impermeable", label: "Impermeables" },
     ],
     sizeScale: APPAREL_SIZES,
+    measure: "mano",
     active: true,
-    order: 4,
+    order: 3,
   },
   {
     slug: "chaquetas",
@@ -114,8 +125,9 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
       { value: "urbana", label: "Urbana" },
     ],
     sizeScale: APPAREL_SIZES,
+    measure: "pecho",
     active: true,
-    order: 2,
+    order: 5,
   },
   {
     slug: "camisetas",
@@ -136,8 +148,9 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
       { value: "tecnica", label: "Técnica" },
     ],
     sizeScale: APPAREL_SIZES,
+    measure: "pecho",
     active: true,
-    order: 3,
+    order: 7,
   },
   {
     slug: "botas",
@@ -160,8 +173,9 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
       { value: "adventure", label: "Adventure" },
     ],
     sizeScale: BOOT_SIZES,
+    measure: "pie",
     active: true,
-    order: 6,
+    order: 4,
   },
   {
     slug: "pantalones",
@@ -169,18 +183,20 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     singular: "pantalón",
     icon: "pants",
     menuGroup: "ropa",
-    seo: { title: "Pantalones de moto | MOTOKASS", description: "Pantalones de moto textiles, vaqueros y de cuero en MOTOKASS Ávila." },
+    seo: { title: "Pantalones de moto | MOTOKASS", description: "Pantalones de moto de enduro, textiles, vaqueros y de cuero en MOTOKASS Ávila." },
     h1: "Pantalones de moto",
     subtitle: "Protección para las piernas sin renunciar a la comodidad.",
-    intro: "Pantalones con protecciones para carretera, viaje y ciudad.",
+    intro: "Pantalones de enduro y pantalones con protecciones para carretera, viaje y ciudad.",
     types: [
+      { value: "enduro", label: "Enduro" },
       { value: "textil", label: "Textil" },
       { value: "vaquero", label: "Vaquero" },
       { value: "cuero", label: "Cuero" },
     ],
-    sizeScale: APPAREL_SIZES,
+    sizeScale: [...APPAREL_SIZES, ...PANTS_SIZES],
+    measure: "cintura",
     active: true,
-    order: 5,
+    order: 6,
   },
   {
     slug: "accesorios",
@@ -195,12 +211,41 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     h1: "Accesorios para moto",
     subtitle: "Los complementos que completan tu equipamiento.",
     intro: "Accesorios para ti y para tu moto: todo lo que hace cada salida más cómoda y segura.",
-    types: [],
+    types: [
+      { value: "intercomunicador", label: "Intercomunicadores" },
+      { value: "antirrobo", label: "Antirrobos" },
+      { value: "mochila", label: "Mochilas y maletas" },
+      { value: "limpieza", label: "Limpieza y cuidado" },
+      { value: "otros", label: "Otros" },
+    ],
     sizeScale: [],
+    measure: null,
     active: true,
-    order: 7,
+    order: 9,
   },
-  // ── Preparadas para activar cuando haya producto ──
+  {
+    slug: "gafas",
+    name: "Gafas",
+    singular: "gafas",
+    icon: "goggles",
+    menuGroup: "cascos",
+    seo: {
+      title: "Gafas de enduro y motocross | Lentes y recambios | MOTOKASS",
+      description: "Gafas off-road, lentes de recambio y accesorios para enduro y motocross en MOTOKASS Ávila y online.",
+    },
+    h1: "Gafas de moto",
+    subtitle: "Ver bien también con polvo, barro y contraluz.",
+    intro: "Gafas para casco abierto y off-road: comprueba que la montura entra en la abertura de tu casco y elige la lente según la luz.",
+    types: [
+      { value: "off-road", label: "Off-road" },
+      { value: "lentes", label: "Lentes de recambio" },
+      { value: "infantil", label: "Infantil" },
+    ],
+    sizeScale: [],
+    measure: null,
+    active: true,
+    order: 2,
+  },
   {
     slug: "protecciones",
     name: "Protecciones",
@@ -211,16 +256,69 @@ export const EQUIPMENT_CATEGORIES: EquipmentCategory[] = [
     h1: "Protecciones",
     subtitle: "Petos, espalderas, rodilleras y más.",
     intro: "Protecciones para completar tu equipamiento en carretera y off-road.",
-    types: [],
+    types: [
+      { value: "peto", label: "Petos" },
+      { value: "espaldera", label: "Espalderas" },
+      { value: "rodillera", label: "Rodilleras" },
+      { value: "codera", label: "Coderas" },
+      { value: "airbag", label: "Airbag" },
+    ],
     sizeScale: APPAREL_SIZES,
-    active: false,
+    measure: "pecho",
+    active: true,
     order: 8,
+  },
+  {
+    // Kits y piezas por modelo de moto: se venden en /recambios, no en el listado de ropa.
+    slug: "recambios",
+    name: "Recambios",
+    singular: "recambio",
+    icon: "wrench",
+    menuGroup: "recambios",
+    seo: {
+      title: "Recambios Rieju y Sherco por modelo | MOTOKASS Ávila",
+      description: "Recambios y kits de mantenimiento para motos Rieju y Sherco. Elige tu modelo y te decimos qué necesita.",
+    },
+    h1: "Recambios Rieju y Sherco",
+    subtitle: "Elige tu modelo y ve directo a lo que le vale.",
+    intro: "Kits de mantenimiento y recambio original para las motos que vendemos y reparamos en nuestro taller.",
+    types: [
+      { value: "kit", label: "Kits de mantenimiento" },
+      { value: "motor", label: "Motor" },
+      { value: "transmision", label: "Transmisión" },
+      { value: "frenos", label: "Frenos" },
+      { value: "carroceria", label: "Plásticos y carrocería" },
+      { value: "otros", label: "Otros" },
+    ],
+    sizeScale: [],
+    measure: null,
+    active: true,
+    order: 20,
   },
 ];
 
+/** Slug de la categoría de recambios: tiene su propia página (/recambios). */
+export const SPARES_CATEGORY = "recambios";
+
+/** Categorías de la tienda de equipamiento (sin recambios), en orden de menú. */
 export function getActiveCategories(): EquipmentCategory[] {
-  return EQUIPMENT_CATEGORIES.filter((c) => c.active).sort((a, b) => a.order - b.order);
+  return EQUIPMENT_CATEGORIES.filter((c) => c.active && c.slug !== SPARES_CATEGORY).sort((a, b) => a.order - b.order);
 }
+
+const PANTS_NUMERIC = new Set(PANTS_SIZES);
+
+/** Grupo de talla de un producto: una 38 de bota no es una 38 de pantalón. */
+export function sizeGroupOf(category: string, size: string): SizeGroup {
+  if (category === "botas") return "bota";
+  if (category === "pantalones" && PANTS_NUMERIC.has(size)) return "pantalon";
+  return "ropa";
+}
+
+export const SIZE_GROUPS: { key: SizeGroup; label: string; param: string; scale: string[] }[] = [
+  { key: "ropa", label: "Talla de ropa y casco", param: "talla", scale: APPAREL_SIZES },
+  { key: "pantalon", label: "Talla de pantalón", param: "pantalon", scale: PANTS_SIZES },
+  { key: "bota", label: "Talla de bota", param: "bota", scale: BOOT_SIZES },
+];
 
 export function getCategory(slug: string): EquipmentCategory | undefined {
   return EQUIPMENT_CATEGORIES.find((c) => c.slug === slug && c.active);
@@ -247,53 +345,30 @@ export function productUrl(categorySlug: string, productSlug: string): string {
   return `/equipamiento/${categorySlug}/${productSlug}`;
 }
 
-/**
- * Estructura del mega menú. Los enlaces a subtipos se derivan de `types`,
- * así que al añadir tipos a una categoría aparecen automáticamente.
- */
+/** Estructura del mega menú: por producto, por uso y accesos directos. */
 export interface MegaMenuColumn {
   title: string;
   href: string;
-  links: { label: string; href: string }[];
+  links: { label: string; href: string; icon?: string }[];
 }
 
 export function getMegaMenu(): MegaMenuColumn[] {
   const active = getActiveCategories();
-  const cascos = active.find((c) => c.slug === "cascos");
-  const botas = active.find((c) => c.slug === "botas");
-  const ropa = active.filter((c) => c.menuGroup === "ropa");
-  const accesorios = active.filter((c) => c.menuGroup === "accesorios");
-
-  const cols: MegaMenuColumn[] = [];
-  if (cascos) {
-    cols.push({
-      title: "Cascos",
-      href: categoryUrl("cascos"),
-      links: cascos.types
-        .filter((t) => t.value !== "trial")
-        .map((t) => ({ label: t.label, href: categoryUrl("cascos", t.value) })),
-    });
-  }
-  if (ropa.length) {
-    cols.push({
-      title: "Ropa",
-      href: "/equipamiento",
-      links: ropa.map((c) => ({ label: c.name, href: categoryUrl(c.slug) })),
-    });
-  }
-  if (botas) {
-    cols.push({
-      title: "Botas",
-      href: categoryUrl("botas"),
-      links: botas.types.map((t) => ({ label: t.label, href: categoryUrl("botas", t.value) })),
-    });
-  }
-  if (accesorios.length) {
-    cols.push({
-      title: "Accesorios",
-      href: "/equipamiento",
-      links: accesorios.map((c) => ({ label: c.name, href: categoryUrl(c.slug) })),
-    });
-  }
-  return cols;
+  const half = Math.ceil(active.length / 2);
+  const toLink = (c: EquipmentCategory) => ({ label: c.name, href: categoryUrl(c.slug), icon: c.icon });
+  return [
+    { title: "Por producto", href: SHOP_URL, links: active.slice(0, half).map(toLink) },
+    { title: "", href: SHOP_URL, links: active.slice(half).map(toLink) },
+    { title: "Por uso", href: SHOP_URL, links: EQUIPMENT_USES.map((u) => ({ label: u.name, href: useUrl(u.slug) })) },
+    {
+      title: "Te ayudamos",
+      href: "/guia-de-tallas",
+      links: [
+        { label: "Guía de tallas", href: "/guia-de-tallas" },
+        { label: "Todas las marcas", href: "/marcas" },
+        { label: "Ofertas", href: "/ofertas" },
+        { label: "Envíos y devoluciones", href: "/envios" },
+      ],
+    },
+  ];
 }

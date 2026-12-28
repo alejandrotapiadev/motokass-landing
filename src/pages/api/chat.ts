@@ -34,7 +34,7 @@ El catálogo completo con fichas, precios y filtros está en /catalogo.
 - Revisión general: puesta a punto completa (motor, transmisión, frenos, electricidad, neumáticos)
 
 ## CITA PREVIA
-El cliente puede agendar cita online en /CitaPrevia. El formulario permite elegir fecha, hora, vehículo y tipo de servicio. Recibirá confirmación por email.
+El cliente puede agendar cita online en /cita-previa. El formulario permite elegir fecha, hora, vehículo y tipo de servicio. Recibirá confirmación por email.
 
 ## REGLAS
 - Responde siempre en español

@@ -49,7 +49,7 @@ Técnicamente sí, pero ten en cuenta que hay que manipular líquidos calientes,
 
 En nuestro taller de Ávila usamos **lubricantes de primera calidad** homologados para cada motor. Siempre sustituimos el filtro, comprobamos el nivel de otros fluidos y te entregamos la moto con un informe del estado general. 
 
-El cambio de aceite es el punto de partida de cualquier revisión. Si no recuerdas cuándo fue el último, es el momento de traérnosla. Puedes [reservar tu cita previa aquí](/CitaPrevia) o llamarnos al **920 254 044**.
+El cambio de aceite es el punto de partida de cualquier revisión. Si no recuerdas cuándo fue el último, es el momento de traérnosla. Puedes [reservar tu cita previa aquí](/cita-previa) o llamarnos al **920 254 044**.
 
 ---
 

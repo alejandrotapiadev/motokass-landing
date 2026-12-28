@@ -1,5 +1,6 @@
 ---
 /** Migas de pan con schema BreadcrumbList. El último elemento es la página actual. */
+import { absoluteUrl } from "../../lib/site";
 interface Crumb {
   label: string;
   href?: string;
@@ -9,7 +10,6 @@ interface Props {
   class?: string;
 }
 const { items, class: className } = Astro.props;
-const site = "https://motokass.com";
 const schema = {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -17,7 +17,7 @@ const schema = {
     "@type": "ListItem",
     position: i + 1,
     name: c.label,
-    ...(c.href ? { item: new URL(c.href, site).toString() } : {}),
+    ...(c.href ? { item: absoluteUrl(c.href) } : {}),
   })),
 };
 ---

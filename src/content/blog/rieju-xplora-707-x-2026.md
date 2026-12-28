@@ -43,7 +43,7 @@ Los aficionados a las rutas por la **Sierra de Gredos**, los puertos de montaña
 
 La Rieju XPLORA 707 X 2026 tiene un precio de **6.999€** (PVP recomendado) y está disponible en MOTOKASS, tu concesionario oficial Rieju en Ávila. Puedes verla en persona, probar su ergonomía y resolver todas tus dudas con nuestro equipo.
 
-Si te interesa, no dudes en [agendar una cita](/CitaPrevia) o [consultarnos directamente](/contacto). Las unidades son limitadas y la demanda está siendo alta desde que abrimos las reservas.
+Si te interesa, no dudes en [agendar una cita](/cita-previa) o [consultarnos directamente](/contacto). Las unidades son limitadas y la demanda está siendo alta desde que abrimos las reservas.
 
 ---
 

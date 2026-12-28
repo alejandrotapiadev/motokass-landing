@@ -9,7 +9,7 @@ import { isRateLimited, getClientIp } from "@/lib/rateLimit";
 // ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS confirmado BOOLEAN DEFAULT FALSE;
 
 function emailConfirmacion(email: string, token: string): string {
-  const url = `https://motokass.com/api/confirmar-suscripcion?token=${token}`;
+  const url = `https://www.motokass.com/api/confirmar-suscripcion?token=${token}`;
   return `<!DOCTYPE html><html><body style="font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:20px;">
   <div style="max-width:560px;margin:0 auto;background:white;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(0,0,0,.1);">
     <div style="background:#1F3F7A;padding:28px 32px;text-align:center;">
@@ -24,7 +24,7 @@ function emailConfirmacion(email: string, token: string): string {
       </div>
       <p style="color:#888;font-size:13px;line-height:1.6;">Si no has solicitado esta suscripción, ignora este email. El enlace expira en 48 horas.</p>
       <hr style="border:none;border-top:1px solid #f1f5f9;margin:24px 0;" />
-      <p style="color:#aaa;font-size:12px;margin:0;">MOTOKASS · C. de la Virgen María, 20 · Ávila · <a href="https://motokass.com/privacidad" style="color:#aaa;">Política de privacidad</a></p>
+      <p style="color:#aaa;font-size:12px;margin:0;">MOTOKASS · C. de la Virgen María, 20 · Ávila · <a href="https://www.motokass.com/privacidad" style="color:#aaa;">Política de privacidad</a></p>
     </div>
   </div></body></html>`;
 }

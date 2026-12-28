@@ -3,6 +3,7 @@
  */
 import type { Availability, EquipmentBadge, EquipmentProduct, FaqItem, ProductColor, ProductVariant } from "./types";
 import { productUrl } from "./equipment-categories";
+import { isUseSlug } from "./equipment-uses";
 
 export interface EquipmentVariantRow {
   sku: string;
@@ -41,6 +42,27 @@ export interface EquipmentRow {
   badges: string[] | null;
   faq: FaqItem[] | null;
   featured?: boolean | null;
+  created_at?: string | null;
+  /** Columnas de la migración 20261228_catalogo_2027 (pueden faltar si no se ha aplicado). */
+  uses?: string[] | null;
+  model?: string | null;
+  homologation?: string | null;
+  manufacturer_name?: string | null;
+  manufacturer_address?: string | null;
+  manufacturer_contact?: string | null;
+  eu_responsible?: string | null;
+  safety_warnings?: string | null;
+  manual_url?: string | null;
+  conformity_url?: string | null;
+  size_guide_id?: string | null;
+  complement_ids?: string[] | null;
+  compatible_models?: string[] | null;
+  manual_rank?: number | null;
+  units_sold?: number | null;
+  supplier_lead_days?: number | null;
+  fit_small?: number | null;
+  fit_exact?: number | null;
+  fit_large?: number | null;
   equipment_variants?: EquipmentVariantRow[] | null;
 }
 
@@ -54,6 +76,14 @@ export function availabilityFromStock(stock: number): Availability {
 
 const num = (v: number | string | null | undefined): number | null =>
   v === null || v === undefined || v === "" ? null : Number(v);
+
+function fitOf(row: EquipmentRow): EquipmentProduct["fit"] {
+  const small = row.fit_small ?? 0;
+  const exact = row.fit_exact ?? 0;
+  const large = row.fit_large ?? 0;
+  const votes = small + exact + large;
+  return votes ? { votes, small, exact, large } : null;
+}
 
 const VALID_BADGES: EquipmentBadge[] = ["new", "sale", "bestseller"];
 
@@ -112,6 +142,26 @@ export function rowToEquipment(row: EquipmentRow): EquipmentProduct {
     season: row.season ?? null,
     badges,
     faq: row.faq ?? [],
+    uses: (row.uses ?? []).filter(isUseSlug),
+    model: row.model ?? null,
+    homologation: row.homologation ?? null,
+    safety: {
+      manufacturerName: row.manufacturer_name ?? null,
+      manufacturerAddress: row.manufacturer_address ?? null,
+      manufacturerContact: row.manufacturer_contact ?? null,
+      euResponsible: row.eu_responsible ?? null,
+      warnings: row.safety_warnings ?? null,
+      manualUrl: row.manual_url ?? null,
+      conformityUrl: row.conformity_url ?? null,
+    },
+    sizeGuideId: row.size_guide_id ?? null,
+    complementIds: row.complement_ids ?? [],
+    compatibleModels: row.compatible_models ?? [],
+    manualRank: row.manual_rank ?? null,
+    unitsSold: row.units_sold ?? 0,
+    supplierLeadDays: row.supplier_lead_days ?? null,
+    fit: fitOf(row),
+    createdAt: row.created_at ?? null,
   };
 }
 

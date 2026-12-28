@@ -63,7 +63,7 @@ async function fetchFeed(
   try {
     const res = await fetch(url, {
       headers: {
-        "User-Agent": "MOTOKASS-Blog-Bot/1.0 (+https://motokass.com)",
+        "User-Agent": "MOTOKASS-Blog-Bot/1.0 (+https://www.motokass.com)",
         Accept: "application/rss+xml, application/xml, text/xml",
       },
       signal: AbortSignal.timeout(9000),

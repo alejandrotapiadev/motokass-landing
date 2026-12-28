@@ -1,0 +1,27 @@
+---
+/** Barra superior con las tres condiciones que más se preguntan. Sale de STORE_CONFIG. */
+import Icon from "./ui/Icon.astro";
+import { getAnnouncements } from "../lib/commerce/store-config";
+const items = getAnnouncements();
+---
+
+{items.length > 0 && (
+  <div class="announce">
+    <ul class="container">
+      {items.map((i) => <li><Icon name={i.icon} size={15} /> {i.text}</li>)}
+    </ul>
+  </div>
+)}
+
+<style>
+.announce { background: var(--graphite-2); color: #fff; font-size: .78rem; font-weight: 600; }
+.announce ul { list-style: none; margin: 0 auto; padding-top: .5rem; padding-bottom: .5rem; display: flex; justify-content: center; gap: 2.5rem; }
+.announce li { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; }
+.announce :global(svg) { color: #9DB6E2; }
+@media (max-width: 900px) {
+  .announce li:not(:first-child) { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1080px) {
+  .announce ul { gap: 1.5rem; }
+}
+</style>

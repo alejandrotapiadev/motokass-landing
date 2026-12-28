@@ -23,7 +23,7 @@ const moto = {
   categoria: producto.category ?? undefined,
 };
 const segmento = MOTO_SEGMENTS.find((s) => producto.segments.includes(s.slug));
-const pruebaUrl = `/CitaPrevia?motivo=prueba&moto=${encodeURIComponent(moto.modelo)}`;
+const pruebaUrl = `/cita-previa?motivo=prueba&moto=${encodeURIComponent(moto.modelo)}`;
 const wa = whatsappUrl(`Hola, me interesa la ${moto.modelo}. `);
 const modelo = moto.modelo.toLowerCase().startsWith(marca.toLowerCase() + " ")
   ? moto.modelo.slice(marca.length + 1)

@@ -57,7 +57,7 @@ El terreno es variado: tramos de grava compacta, algún paso con piedras sueltas
 - **Equipamiento:** en las alturas de Gredos puede bajar la temperatura 10-15°C respecto a la ciudad incluso en verano. Lleva una capa intermedia.
 - **Revisión previa:** antes de una ruta larga, pasa por el taller. Una revisión rápida de frenos, cadena y presión de neumáticos puede hacerte el viaje mucho más tranquilo.
 
-En MOTOKASS te preparamos la moto para la ruta. ¿Tienes fecha planeada? [Pide cita aquí](/CitaPrevia) y saldrás sin sorpresas.
+En MOTOKASS te preparamos la moto para la ruta. ¿Tienes fecha planeada? [Pide cita aquí](/cita-previa) y saldrás sin sorpresas.
 
 ---
 

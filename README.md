@@ -212,7 +212,7 @@ Todas las variables necesarias están documentadas en `.env.example`.
 | `/taller` | Servicios del taller mecánico |
 | `/citaPrevia` | Formulario de cita (guarda en Supabase + emails) |
 | `/contacto` | Formulario de contacto (envía email al taller) |
-| `/Ofertas` | Promociones de servicios y motos destacadas |
+| `/ofertas` | Promociones de servicios y motos destacadas |
 | `/admin` | Login del panel de administración |
 | `/admin/citas` | Tabla de citas con gestión de estado |
 | `/404` | Página de error personalizada |

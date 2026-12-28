@@ -14,7 +14,7 @@ export default function CalendarioCitas() {
   const handleDayClick: DayClickEventHandler = (day, modifiers) => {
     if (modifiers.disabled || modifiers.cerrado || esFestivo(day)) return;
     const dateStr = toDateStr(day);
-    window.location.href = `/CitaPrevia?fecha=${dateStr}`;
+    window.location.href = `/cita-previa?fecha=${dateStr}`;
   };
 
   return (

@@ -1,171 +1,124 @@
 ---
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource/barlow-condensed/latin-600.css";
+import "@fontsource/barlow-condensed/latin-700.css";
+import "@fontsource/barlow-condensed/latin-800.css";
 import "../styles/global.css";
-import ScrollTop from "../components/ScrollTop.astro";
-import WhatsApp from "../components/WhatsApp.astro";
+import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
+import barlowLatin from "@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2?url";
+import AnnouncementBar from "../components/AnnouncementBar.astro";
 import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import CookieBanner from "../components/CookieBanner.astro";
-import ChatBot from "../components/ChatBot";
+import HelpButton from "../components/help/HelpButton";
 import BottomNav from "../components/BottomNav.astro";
 import CartToast from "../components/commerce/CartToast";
 import ConsentedAnalytics from "../components/ConsentedAnalytics";
+import { SITE, absoluteUrl, getWhatsappNumber } from "../lib/site";
+
+interface Props {
+  title?: string;
+  description?: string;
+  ogImage?: string;
+  canonical?: string;
+  noindex?: boolean;
+  /** "checkout": cabecera y pie mínimos, sin barra móvil ni ayuda flotante. */
+  variant?: "store" | "checkout";
+}
 
 const {
   title = "MOTOKASS — Concesionario y Taller de Motos en Ávila",
-  description = "Distribuidor oficial Rieju y Sherco en Ávila. Catálogo de motos, equipamiento para motoristas, taller mecánico y cita previa.",
-  ogImage = "https://motokass.com/fachada.png",
+  description = "Tienda, taller y concesionario oficial Rieju y Sherco en Ávila. Equipamiento de moto con envío a Península o recogida gratis.",
+  ogImage = absoluteUrl("/fachada.png"),
   canonical,
   noindex = false,
+  variant = "store",
 } = Astro.props;
 
-const canonicalUrl = canonical ?? new URL(Astro.url.pathname, "https://motokass.com").toString();
+const canonicalUrl = canonical ?? absoluteUrl(Astro.url.pathname);
+const store = variant === "store";
+const DAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+const business = {
+  "@context": "https://schema.org",
+  "@type": ["MotorcycleDealer", "Store"],
+  "@id": `${SITE.url}/#tienda`,
+  name: "MOTOKASS",
+  alternateName: ["Moto Kass", "Kass Moto"],
+  url: SITE.url,
+  logo: absoluteUrl("/favicon.svg"),
+  image: absoluteUrl("/fachada.png"),
+  description: "Tienda de equipamiento, taller y concesionario oficial Rieju y Sherco en Ávila.",
+  telephone: SITE.phone,
+  email: SITE.email,
+  priceRange: "€€",
+  currenciesAccepted: "EUR",
+  areaServed: "ES",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: SITE.address.street,
+    addressLocality: SITE.address.city,
+    addressRegion: SITE.address.region,
+    postalCode: SITE.address.postalCode,
+    addressCountry: SITE.address.country,
+  },
+  geo: { "@type": "GeoCoordinates", latitude: SITE.geo.lat, longitude: SITE.geo.lng },
+  hasMap: SITE.googleReviewsUrl,
+  openingHoursSpecification: SITE.openingHours.map((h) => ({
+    "@type": "OpeningHoursSpecification",
+    dayOfWeek: h.days.map((d) => DAY[d]),
+    opens: h.opens,
+    closes: h.closes,
+  })),
+  sameAs: ["https://instagram.com/moto_kass/", "https://facebook.com/MOTO_KASS"],
+};
 ---
 
 <!DOCTYPE html>
 <html lang="es">
   <head>
-    <!--script JSON-LD de la app -->
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@type": [
-          "MotorcycleDealer",
-          "LocalBusiness"
-        ],
-        "name": "Motokass",
-        "alternateName": [
-          "Moto Kass",
-          "MotoKass",
-          "Kass Moto",
-          "Kass Motos",
-          "Moto Kass Online",
-          "Motokas",
-          "Motos Kass",
-          "MotosKass",
-          "KassMoto",
-          "KassMotos",
-          "MotoKassOnline",
-          "KassBikes",
-          "MotosKassShop",
-          "MotoKassStore",
-          "MotokassMX",
-          "MotosKass.com",
-          "KassMotoStore",
-          "MotokasMotos",
-          "MotoKassWorld",
-          "MotoKassShopOnline",
-          "KassMotosOnline",
-          "MotosKassOnlineShop",
-          "MotoKassTienda",
-          "KassMotosShop",
-          "MotokassTiendaOnline",
-          "MotosKassWorld",
-          "KassMotoWorld"
-        ],
-        "url": "https://motokass.com",
-        "logo": "https://motokass.com/favicon.svg",
-        "image": "https://motokass.com/fachada.png",
-        "description": "Motokass es una tienda y taller mecánico de motos especializada en venta, mantenimiento y reparación.",
-        "telephone": "+34920254044",
-        "priceRange": "€€",
-        "areaServed": "ES",
-        "address": {
-          "@type": "PostalAddress",
-          "streetAddress": "C. de la Virgen María, 20",
-          "addressLocality": "Ávila",
-          "addressRegion": "Ávila",
-          "postalCode": "05003",
-          "addressCountry": "ES"
-        },
-        "geo": {
-          "@type": "GeoCoordinates",
-          "latitude": 40.6525721,
-          "longitude": -4.6851359
-        },
-        "hasMap": "https://www.google.com/maps/place/Moto+Kass/@40.6525761,-4.6877108,17z/data=!3m1!4b1!4m6!3m5!1s0xd40f313ac754745:0xcfeb50ee9c5664c1!8m2!3d40.6525721!4d-4.6851359!16s%2Fg%2F11kl1070yk?entry=ttu&g_ep=EgoyMDI2MDIxOC4wIKXMDSoASAFQAw%3D%3D",
-        "openingHoursSpecification": [
-          {
-            "@type": "OpeningHoursSpecification",
-            "dayOfWeek": [
-              "Monday",
-              "Tuesday",
-              "Wednesday",
-              "Thursday"
-            ],
-            "opens": "10:00",
-            "closes": "13:45"
-          },
-          {
-            "@type": "OpeningHoursSpecification",
-            "dayOfWeek": [
-              "Monday",
-              "Tuesday",
-              "Wednesday",
-              "Thursday"
-            ],
-            "opens": "15:30",
-            "closes": "19:00"
-          },
-          {
-            "@type": "OpeningHoursSpecification",
-            "dayOfWeek": "Friday",
-            "opens": "10:00",
-            "closes": "14:00"
-          }
-        ],
-        "sameAs": [
-          "https://instagram.com/moto_kass/",
-          "https://facebook.com/MOTO_KASS"
-        ]
-      }
-    </script>
-    <!-- Meta tags -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="google-site-verification" content="LGtP0_svT6qHUjXgeFwugHSspMv_9X8iOq1i5e_LKVY">
+    <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
     {noindex && <meta name="robots" content="noindex, follow" />}
+    <meta name="google-site-verification" content="LGtP0_svT6qHUjXgeFwugHSspMv_9X8iOq1i5e_LKVY" />
     <meta name="theme-color" content="#0E0F12" />
+    <link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={barlowLatin} as="font" type="font/woff2" crossorigin />
 
-    <!-- Open Graph -->
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={Astro.url} />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:type" content="website" />
     <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
     <meta property="og:site_name" content="MOTOKASS" />
     <meta property="og:locale" content="es_ES" />
-    <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
 
-    <title>{title}</title>
-
-    <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"
-    />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(business)} />
     <slot name="head" />
   </head>
-  <body class="page-container">
-    <Header />
+  <body class:list={["page-container", { "has-bottom-nav": store }]}>
+    {store && <AnnouncementBar />}
+    <Header variant={variant} />
     <main class="content" id="main">
       <slot />
     </main>
-    <ScrollTop />
-    <WhatsApp />
-    <ChatBot client:only="react" />
-    <Footer />
-    <BottomNav />
-    <CartToast client:idle />
+    <Footer variant={variant} />
+    {store && (
+      <>
+        <BottomNav />
+        <HelpButton client:idle whatsappNumber={getWhatsappNumber()} phone={SITE.phone} phoneDisplay={SITE.phoneDisplay} schedule={SITE.scheduleShort} />
+        <CartToast client:idle />
+      </>
+    )}
     <CookieBanner />
     <ConsentedAnalytics client:only="react" />
   </body>
@@ -178,42 +131,11 @@ const canonicalUrl = canonical ?? new URL(Astro.url.pathname, "https://motokass.
   initGa4(import.meta.env.PUBLIC_GA4_ID);
 </script>
 
-<style is:global>
-/* Botones flotantes existentes: en móvil WhatsApp pasa a la barra inferior */
-@media (max-width: 900px) {
-  body { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom)); }
-  .whatsapp-btn, #scrollToTop { display: none !important; }
-  .mk-chat-fab { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 12px) !important; right: 12px !important; }
-  .mk-chat-panel {
-    bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 76px) !important;
-    right: 12px !important;
-    width: calc(100vw - 24px) !important;
-    max-height: calc(100dvh - var(--header-h) - var(--bottom-nav-h) - 100px) !important;
-  }
-}
-</style>
-
 <style>
-/* Contenedor flex para todo el layout */
-.page-container {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh; /* ocupa toda la altura de la pantalla */
-  /*background: #395A99;
-  background: linear-gradient(
-    140deg,
-    rgba(57, 90, 153, 0.81) 0%,
-    rgba(57, 90, 153, 1) 26%,
-    rgba(102, 153, 242, 1) 100%
-  );*/
-  background-color: var(--paper);
+.page-container { display: flex; flex-direction: column; min-height: 100vh; background-color: var(--paper); }
+/* main crece para dejar el pie abajo en páginas cortas */
+.content { flex: 1; }
+@media (max-width: 900px) {
+  .has-bottom-nav { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom)); }
 }
-
-/* Main crece para empujar el footer abajo */
-.content {
-  flex: 1; /* permite que main crezca para empujar footer al final */
-  min-height: 100vh;
-}
-
-
 </style>

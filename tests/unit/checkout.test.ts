@@ -26,7 +26,7 @@ const LIVE: StoreConfig = {
   ...BASE,
   onlinePaymentEnabled: true,
   legalTermsReviewed: true,
-  shipping: { flatRate: 4.95, freeFrom: 100, deliveryTime: '48 h', zones: 'Península', countries: ['ES'] },
+  shipping: { flatRate: 4.95, freeFrom: 100, deliveryTime: '48 h', businessDays: { min: 2, max: 3 }, zones: 'Península', countries: ['ES'] },
 };
 
 const row = (over: Partial<CatalogProductRow> = {}): CatalogProductRow => ({
@@ -160,7 +160,7 @@ describe('configuración de la tienda', () => {
 });
 
 describe('zona de envío', () => {
-  const ship = { flatRate: 4.95, freeFrom: 99, deliveryTime: '48 h', zones: 'Península', countries: ['ES'], excludedPostalPrefixes: NON_PENINSULAR_ES_PREFIXES };
+  const ship = { flatRate: 4.95, freeFrom: 99, deliveryTime: '48 h', businessDays: { min: 2, max: 3 }, zones: 'Península', countries: ['ES'], excludedPostalPrefixes: NON_PENINSULAR_ES_PREFIXES };
 
   it('envía a la Península y excluye Baleares, Canarias, Ceuta y Melilla', () => {
     expect(isPostalCodeServed(ship, 'ES', '05001')).toBe(true);

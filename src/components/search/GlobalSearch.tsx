@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "../ui/Icon";
 import { track } from "../../lib/analytics";
+import "./search.css";
 
 type Group = "motorcycle" | "equipment" | "blog";
 
@@ -12,29 +13,41 @@ interface ResultDoc {
   url: string;
   image: string | null;
   price: number | null;
+  inStock?: boolean;
 }
 
 interface Response {
   total: number;
+  approximate: boolean;
+  size: string | null;
+  categories: { label: string; url: string }[];
   groups: Record<Group, ResultDoc[]>;
 }
 
-const GROUPS: { key: Group; label: string }[] = [
-  { key: "motorcycle", label: "Motos" },
-  { key: "equipment", label: "Equipamiento" },
-  { key: "blog", label: "Blog" },
-];
+interface Props {
+  whatsappUrl: string;
+  categories: { slug: string; name: string; icon: string }[];
+}
 
-const SUGGESTIONS = ["Rieju", "Sherco", "Enduro", "Casco integral", "Guantes", "Trial", "125 cc"];
+const SUGGESTIONS = ["Casco off-road", "Botas 44", "Guantes homologados", "Gafas", "Rieju", "Sherco", "Trial"];
 
 const eur = (n: number) =>
   n.toLocaleString("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: n % 1 ? 2 : 0 });
 
+/** Apunta la búsqueda sin resultados una sola vez por texto. */
+const missed = new Set<string>();
+export function reportMiss(q: string): void {
+  const key = q.trim().toLowerCase();
+  if (key.length < 3 || missed.has(key)) return;
+  missed.add(key);
+  fetch("/api/search/miss", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: key }) }).catch(() => undefined);
+}
+
 /**
- * Buscador global (overlay). Se abre con cualquier elemento [data-open-search]
- * o con la tecla "/". Enter lleva a /buscar?q= con todos los resultados.
+ * Buscador (capa sobre la página). Lo abre cualquier elemento
+ * [data-open-search] o la tecla "/". Enter lleva a /buscar?q=.
  */
-export default function GlobalSearch() {
+export default function GlobalSearch({ whatsappUrl, categories }: Props) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [data, setData] = useState<Response | null>(null);
@@ -43,21 +56,22 @@ export default function GlobalSearch() {
   const lastFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    const show = (from: HTMLElement | null) => {
+      lastFocus.current = from;
+      setOpen(true);
+    };
     const onClick = (e: MouseEvent) => {
-      const el = (e.target as HTMLElement)?.closest("[data-open-search]");
-      if (el) {
-        e.preventDefault();
-        lastFocus.current = el as HTMLElement;
-        setOpen(true);
-      }
+      const el = (e.target as HTMLElement)?.closest<HTMLElement>("[data-open-search]");
+      if (!el || e.metaKey || e.ctrlKey) return;
+      e.preventDefault();
+      show(el);
     };
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      const typing = t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable);
       if (e.key === "/" && !typing) {
         e.preventDefault();
-        lastFocus.current = document.activeElement as HTMLElement;
-        setOpen(true);
+        show(document.activeElement as HTMLElement);
       }
     };
     document.addEventListener("click", onClick);
@@ -88,6 +102,7 @@ export default function GlobalSearch() {
       return;
     }
     const ctrl = new AbortController();
+    let miss: ReturnType<typeof setTimeout>;
     const t = setTimeout(async () => {
       setLoading(true);
       try {
@@ -96,15 +111,18 @@ export default function GlobalSearch() {
           const json = (await res.json()) as Response;
           setData(json);
           track("search", { search_term: query, results: json.total, source: "overlay" });
+          // Solo si se para a mirar: evita apuntar palabras a medio escribir
+          if (!json.total || json.approximate) miss = setTimeout(() => reportMiss(query), 2500);
         }
       } catch {
-        /* abortado o sin red */
+        /* cancelada o sin red */
       } finally {
         setLoading(false);
       }
     }, 220);
     return () => {
       clearTimeout(t);
+      clearTimeout(miss);
       ctrl.abort();
     };
   }, [q]);
@@ -116,119 +134,102 @@ export default function GlobalSearch() {
 
   if (!open) return null;
 
-  const hasResults = data && data.total > 0;
+  const query = q.trim();
+  const equipment = data?.groups.equipment ?? [];
+  const motos = data?.groups.motorcycle ?? [];
+  const blog = data?.groups.blog ?? [];
+  const hasResults = !!data && data.total > 0;
+  const askUrl = query ? `${whatsappUrl}${encodeURIComponent(query)}` : whatsappUrl;
+
+  const list = (docs: ResultDoc[], icon: string) => (
+    <ul className="gs__list">
+      {docs.map((d) => (
+        <li key={d.id}>
+          <a href={d.url} className="gs__item">
+            <span className="gs__thumb">{d.image ? <img src={d.image} alt="" loading="lazy" width={64} height={64} /> : <Icon name={icon} size={24} />}</span>
+            <span className="gs__text">
+              <strong>{d.title}</strong>
+              <span>{d.subtitle}{d.price != null ? ` · ${eur(d.price)}` : ""}</span>
+            </span>
+            {d.inStock && <span className="gs__stock">En stock</span>}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <div className="gs" role="dialog" aria-modal="true" aria-label="Buscar en MOTOKASS">
       <div className="gs__backdrop" onClick={close} />
       <div className="gs__panel">
         <form className="gs__form" action="/buscar" method="get" role="search">
-          <Icon name="search" size={22} />
-          <input
-            ref={inputRef}
-            name="q"
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Busca motos, cascos, guantes, marcas…"
-            aria-label="Buscar"
-            autoComplete="off"
-            enterKeyHint="search"
-          />
-          <button type="button" className="gs__close" onClick={close} aria-label="Cerrar búsqueda">
-            <Icon name="close" size={22} />
-          </button>
+          <Icon name="search" size={20} />
+          <input ref={inputRef} name="q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca casco, botas, “MR 300”…" aria-label="Buscar" autoComplete="off" enterKeyHint="search" maxLength={80} />
+          <button type="button" className="gs__close" onClick={close} aria-label="Cerrar búsqueda"><Icon name="close" size={22} /></button>
         </form>
 
-        <div className="gs__body">
+        <div className="gs__body" aria-live="polite">
           {!data && !loading && (
-            <div className="gs__suggest">
-              <span>Búsquedas frecuentes</span>
+            <>
               <div>
-                {SUGGESTIONS.map((s) => (
-                  <button key={s} type="button" onClick={() => setQ(s)}>{s}</button>
-                ))}
+                <p className="gs__tt">Se busca mucho</p>
+                <div className="gs__chips">{SUGGESTIONS.map((s) => <button key={s} type="button" onClick={() => setQ(s)}>{s}</button>)}</div>
               </div>
-            </div>
+              <div>
+                <p className="gs__tt">Categorías</p>
+                <div className="gs__cats">{categories.map((c) => <a key={c.slug} href={`/equipamiento/${c.slug}`}><Icon name={c.icon} size={20} strokeWidth={1.5} />{c.name}</a>)}</div>
+              </div>
+            </>
           )}
 
           {loading && !data && <p className="gs__status">Buscando…</p>}
 
           {data && !hasResults && (
-            <p className="gs__status">
-              Sin resultados para <strong>“{q}”</strong>. Prueba con una marca, un modelo o una categoría.
-            </p>
+            <div className="gs__none">
+              <p><strong>No tenemos «{query}» en la web.</strong> Dinos qué buscas y te decimos si lo podemos conseguir.</p>
+              <a className="btn gs__wa" href={askUrl} target="_blank" rel="noopener noreferrer" onClick={() => track("click_whatsapp", { location: "search_empty" })}>
+                <Icon name="whatsapp" size={18} /> Pídenoslo por WhatsApp
+              </a>
+            </div>
           )}
-
-          {hasResults &&
-            GROUPS.filter((g) => data.groups[g.key].length).map((g) => (
-              <section key={g.key} className="gs__group">
-                <h3>{g.label}</h3>
-                <ul>
-                  {data.groups[g.key].map((d) => (
-                    <li key={d.id}>
-                      <a href={d.url} className="gs__item">
-                        <span className="gs__thumb">
-                          {d.image ? <img src={d.image} alt="" loading="lazy" width={64} height={48} /> : <Icon name={g.key === "blog" ? "doc" : g.key === "equipment" ? "helmet" : "moto"} size={22} />}
-                        </span>
-                        <span className="gs__text">
-                          <strong>{d.title}</strong>
-                          <span>{d.subtitle}</span>
-                        </span>
-                        {d.price != null && <span className="gs__price">{eur(d.price)}</span>}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
 
           {hasResults && (
-            <a className="btn btn--dark btn--block" href={`/buscar?q=${encodeURIComponent(q.trim())}`}>
-              Ver los {data.total} resultados
-            </a>
+            <div className="gs__grid">
+              <div>
+                {data.approximate && <p className="gs__status">No hay nada escrito así. Quizá buscabas:</p>}
+                {equipment.length > 0 && (
+                  <section>
+                    <h3 className="gs__tt">{data.size ? `Productos con talla ${data.size} en stock` : "Productos"}</h3>
+                    {list(equipment, "helmet")}
+                  </section>
+                )}
+                {motos.length > 0 && <section><h3 className="gs__tt">Motos</h3>{list(motos, "moto")}</section>}
+                {blog.length > 0 && <section><h3 className="gs__tt">Blog</h3>{list(blog, "doc")}</section>}
+              </div>
+              <div>
+                {data.categories.length > 0 && (
+                  <section>
+                    <h3 className="gs__tt">Categorías</h3>
+                    <ul className="gs__links">{data.categories.map((c) => <li key={c.url}><a href={c.url}>{c.label}</a></li>)}</ul>
+                  </section>
+                )}
+                <section>
+                  <h3 className="gs__tt">¿No lo ves?</h3>
+                  <a className="gs__ask" href={askUrl} target="_blank" rel="noopener noreferrer" onClick={() => track("click_whatsapp", { location: "search" })}>
+                    <Icon name="whatsapp" size={18} /> Pídenoslo por WhatsApp
+                  </a>
+                </section>
+              </div>
+            </div>
           )}
         </div>
-      </div>
 
-      <style>{`
-        .gs { position: fixed; inset: 0; z-index: 950; }
-        .gs__backdrop { position: absolute; inset: 0; background: rgba(14,15,18,.6); }
-        .gs__panel {
-          position: relative;
-          margin: 0 auto;
-          max-width: 760px;
-          background: #fff;
-          color: var(--text);
-          max-height: 100dvh;
-          display: flex;
-          flex-direction: column;
-          box-shadow: var(--shadow-2);
-          animation: gs-in .2s var(--ease);
-        }
-        @media (min-width: 901px) { .gs__panel { margin-top: 10vh; max-height: 75vh; border-radius: var(--radius-lg); } }
-        .gs__form { display: flex; align-items: center; gap: .75rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
-        .gs__form input { flex: 1; border: 0; outline: 0; font-size: 1.1rem; padding: .6rem 0; background: transparent; min-width: 0; }
-        .gs__form input::-webkit-search-cancel-button { display: none; }
-        .gs__close { background: none; border: 0; cursor: pointer; padding: .5rem; color: var(--text-2); }
-        .gs__body { overflow-y: auto; padding: 1rem; display: grid; gap: 1.25rem; }
-        .gs__suggest span { display: block; font-size: .75rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); margin-bottom: .6rem; }
-        .gs__suggest div { display: flex; flex-wrap: wrap; gap: .5rem; }
-        .gs__suggest button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: .45rem .9rem; cursor: pointer; font-size: .88rem; }
-        .gs__suggest button:hover { border-color: var(--ink); }
-        .gs__status { color: var(--text-2); margin: 0; }
-        .gs__group h3 { font-family: var(--font-body); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--text-2); margin: 0 0 .5rem; }
-        .gs__group ul { list-style: none; margin: 0; padding: 0; }
-        .gs__item { display: flex; align-items: center; gap: .85rem; padding: .55rem .5rem; border-radius: var(--radius); }
-        .gs__item:hover, .gs__item:focus-visible { background: var(--paper-2); }
-        .gs__thumb { width: 64px; height: 48px; flex-shrink: 0; display: grid; place-items: center; background: var(--paper-2); border-radius: 2px; overflow: hidden; color: var(--text-2); }
-        .gs__thumb img { width: 100%; height: 100%; object-fit: cover; }
-        .gs__text { flex: 1; min-width: 0; display: grid; }
-        .gs__text strong { font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .gs__text span { font-size: .8rem; color: var(--text-2); }
-        .gs__price { font-weight: 700; font-size: .9rem; white-space: nowrap; }
-        @keyframes gs-in { from { opacity: 0; transform: translateY(-10px); } }
-      `}</style>
+        {hasResults && (
+          <a className="gs__all" href={`/buscar?q=${encodeURIComponent(query)}`}>
+            {data.total === 1 ? "Ver el resultado" : `Ver los ${data.total} resultados`} de «{query}» <Icon name="arrow-right" size={15} />
+          </a>
+        )}
+      </div>
     </div>
   );
 }

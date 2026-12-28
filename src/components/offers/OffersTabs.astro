@@ -88,7 +88,7 @@ const initial = tabs.find((t) => t.count > 0)?.key ?? "motos";
               <strong>{formatPrice(o.price)}</strong>
               {o.regularPrice && <s>{formatPrice(o.regularPrice)}</s>}
             </div>
-            <a href="/CitaPrevia" class="btn btn--dark btn--sm" data-track="book_workshop" data-track-location="offers">Pedir cita</a>
+            <a href="/cita-previa" class="btn btn--dark btn--sm" data-track="book_workshop" data-track-location="offers">Pedir cita</a>
           </li>
         ))}
       </ul>
@@ -96,7 +96,7 @@ const initial = tabs.find((t) => t.count > 0)?.key ?? "motos";
       <div class="empty-state">
         <strong>No hay promociones de taller activas.</strong>
         Pide tu cita y te damos presupuesto sin compromiso.
-        <p><a href="/CitaPrevia" class="link-arrow" data-track="book_workshop" data-track-location="offers_empty">Pedir cita <Icon name="arrow-right" size={14} /></a></p>
+        <p><a href="/cita-previa" class="link-arrow" data-track="book_workshop" data-track-location="offers_empty">Pedir cita <Icon name="arrow-right" size={14} /></a></p>
       </div>
     )}
   </div>

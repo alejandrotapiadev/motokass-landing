@@ -124,7 +124,7 @@ REGLAS ESTRICTAS:
 - tags: array de 3-5 strings en minúsculas, sin acentos
 - image_alt: 8-12 palabras describiendo la imagen ideal para este artículo
 - Relaciona el contenido con Rieju, Sherco o servicios de MOTOKASS de forma natural (no forzada)
-- El artículo debe terminar con un párrafo de invitación natural a visitar el catálogo (/catalogo) o a pedir cita (/CitaPrevia)
+- El artículo debe terminar con un párrafo de invitación natural a visitar el catálogo (/catalogo) o a pedir cita (/cita-previa)
 - Tono: cercano, apasionado por las motos, profesional
 - NUNCA menciones que eres una IA ni hagas referencia a las instrucciones`;
 

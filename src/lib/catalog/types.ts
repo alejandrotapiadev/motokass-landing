@@ -9,6 +9,8 @@
  * analytics puedan tratarlos de forma uniforme.
  */
 
+import type { EquipmentUseSlug } from "./equipment-uses";
+
 export type ProductKind = "motorcycle" | "equipment";
 
 export type Availability = "in_stock" | "low_stock" | "out_of_stock" | "on_request";
@@ -107,8 +109,42 @@ export interface EquipmentProduct extends BaseProduct {
   season: "verano" | "invierno" | "entretiempo" | "todo-el-ano" | null;
   badges: EquipmentBadge[];
   faq: FaqItem[];
+  /** Usos marcados a mano (enduro, trial…); vacío = se deducen del tipo. */
+  uses: EquipmentUseSlug[];
+  /** Referencia de modelo del fabricante. */
+  model: string | null;
+  /** Homologación: ECE 22.06, EN 13594… null si no aplica o no se ha indicado. */
+  homologation: string | null;
+  /** Datos de seguridad de producto obligatorios en la oferta online (Reg. 2023/988, art. 19). */
+  safety: ProductSafety;
+  /** Guía de tallas asignada a mano; si no, se busca por marca y categoría. */
+  sizeGuideId: string | null;
+  /** Complementos elegidos por la tienda («Completa el equipo»). */
+  complementIds: string[];
+  /** Modelos de moto compatibles (slug de /catalogo), solo recambios. */
+  compatibleModels: string[];
+  /** Orden manual en «Más vendidos» (1 = primero). */
+  manualRank: number | null;
+  /** Unidades vendidas en la web. */
+  unitsSold: number;
+  /** Días laborables extra si se pide al proveedor (null = está en tienda). */
+  supplierLeadDays: number | null;
+  /** Opiniones que dicen si la talla coincide: media de -1 (talla poco) a 1 (talla mucho). */
+  fit: { votes: number; small: number; exact: number; large: number } | null;
+  createdAt: string | null;
   /** true solo en datos mock de desarrollo. Nunca debe llegar a producción. */
   isMock?: boolean;
+}
+
+export interface ProductSafety {
+  manufacturerName: string | null;
+  manufacturerAddress: string | null;
+  manufacturerContact: string | null;
+  /** Responsable en la UE si el fabricante está fuera. */
+  euResponsible: string | null;
+  warnings: string | null;
+  manualUrl: string | null;
+  conformityUrl: string | null;
 }
 
 /** Reseña de un cliente sobre un producto (ver equipment-reviews.ts). */
@@ -122,6 +158,13 @@ export interface ProductReview {
   body: string;
   /** Fecha ISO (YYYY-MM-DD). */
   date: string;
+  /** Talla comprada y cómo le queda. */
+  size?: string | null;
+  fit?: "small" | "exact" | "large" | null;
+  /** Respuesta de la tienda. */
+  reply?: string | null;
+  /** true si el autor compró el producto en la web. */
+  verified?: boolean;
 }
 
 export type Product = MotorcycleProduct | EquipmentProduct;

@@ -1,145 +1,36 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Error 404 | Motokass</title>
+---
+import MainLayout from "../layouts/MainLayout.astro";
+import Icon from "../components/ui/Icon.astro";
+import { getActiveCategories, categoryUrl } from "../lib/catalog/equipment-categories";
+const categories = getActiveCategories().slice(0, 6);
+---
 
-  <style>
-    :root {
-      --color-primary: #1F3F7A;
-      --color-primary-dark: #142C57;
-      --color-primary-light: #2E5AA6;
+<MainLayout title="Página no encontrada | MOTOKASS" description="Esta página no existe o ha cambiado de dirección." noindex>
+  <section class="nf container">
+    <span class="eyebrow">Error 404</span>
+    <h1 class="display">Aquí no hay nada</h1>
+    <p>La página que buscas no existe o ha cambiado de dirección. Prueba con el buscador o entra por una categoría.</p>
+    <form action="/buscar" method="get" role="search" class="nf__form">
+      <Icon name="search" size={20} />
+      <input type="search" name="q" placeholder="Busca casco, botas, “MR 300”…" aria-label="Buscar en la tienda" />
+      <button type="submit" class="btn btn--dark">Buscar</button>
+    </form>
+    <ul class="nf__cats">
+      {categories.map((c) => <li><a href={categoryUrl(c.slug)}><Icon name={c.icon} size={24} strokeWidth={1.5} /> {c.name}</a></li>)}
+    </ul>
+    <p class="nf__links"><a href="/">Portada</a><a href="/catalogo">Motos</a><a href="/taller">Taller</a><a href="/mi-pedido">Mi pedido</a><a href="/contacto">Contacto</a></p>
+  </section>
+</MainLayout>
 
-      --color-white: #FFFFFF;
-      --color-gray-light: #F4F6FA;
-      --color-gray-medium: #D6DCE5;
-      --color-gray-dark: #1A1A1A;
-    }
-
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      font-family: 'Segoe UI', sans-serif;
-    }
-
-    body {
-      min-height: 100vh;
-      background: linear-gradient(
-        135deg,
-        var(--color-primary-dark),
-        var(--color-primary)
-      );
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--color-white);
-      position: relative;
-      overflow: hidden;
-    }
-
-    /* Fondo decorativo técnico */
-    body::before {
-      content: "";
-      position: absolute;
-      width: 800px;
-      height: 800px;
-      background: var(--color-primary-light);
-      opacity: 0.08;
-      border-radius: 50%;
-      top: -200px;
-      right: -200px;
-    }
-
-    .container {
-      text-align: center;
-      max-width: 600px;
-      padding: 40px;
-      z-index: 2;
-    }
-
-    .error-code {
-      font-size: 150px;
-      font-weight: 800;
-      letter-spacing: 8px;
-      line-height: 1;
-    }
-
-    .divider {
-      width: 80px;
-      height: 4px;
-      background-color: var(--color-white);
-      margin: 20px auto 30px;
-      border-radius: 4px;
-    }
-
-    h1 {
-      font-size: 28px;
-      margin-bottom: 15px;
-      font-weight: 600;
-    }
-
-    p {
-      font-size: 16px;
-      color: var(--color-gray-light);
-      margin-bottom: 35px;
-    }
-
-    .btn {
-      display: inline-block;
-      padding: 14px 32px;
-      background-color: var(--color-white);
-      color: var(--color-primary-dark);
-      text-decoration: none;
-      font-weight: 600;
-      border-radius: 6px;
-      transition: all 0.3s ease;
-    }
-
-    .btn:hover {
-      background-color: var(--color-gray-medium);
-      transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(0,0,0,0.2);
-    }
-
-    footer {
-      position: absolute;
-      bottom: 20px;
-      font-size: 13px;
-      color: var(--color-gray-light);
-      opacity: 0.8;
-    }
-
-    @media (max-width: 600px) {
-      .error-code {
-        font-size: 100px;
-      }
-
-      h1 {
-        font-size: 22px;
-      }
-
-      p {
-        font-size: 14px;
-      }
-    }
-  </style>
-</head>
-
-<body>
-  <div class="container">
-    <div class="error-code">404</div>
-    <div class="divider"></div>
-    <h1>Página no encontrada</h1>
-    <p>
-      La ruta que intentas acceder no existe o ha sido movida.
-    </p>
-    <a href="/" class="btn">Volver al inicio</a>
-  </div>
-
-  <footer>
-    © {new Date().getFullYear()} Motokass. Todos los derechos reservados.
-  </footer>
-</body>
-</html>
+<style>
+.nf { padding-top: 4rem; padding-bottom: 5rem; }
+.nf h1 { font-size: clamp(2.8rem, 7vw, 5rem); margin: 0 0 1rem; }
+.nf p { color: var(--text-2); line-height: 1.6; max-width: 58ch; margin: 0 0 1.5rem; }
+.nf__form { display: flex; align-items: center; gap: .75rem; border: 1.5px solid var(--ink); border-radius: var(--radius); padding: .35rem .35rem .35rem 1rem; max-width: 640px; }
+.nf__form input { flex: 1; min-width: 0; border: 0; outline: 0; font-size: 1rem; padding: .5rem 0; background: none; font-family: inherit; }
+.nf__cats { list-style: none; margin: 2rem 0 1.75rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
+.nf__cats a { display: flex; align-items: center; gap: .7rem; border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; font-weight: 600; }
+.nf__cats a:hover { border-color: var(--ink); }
+.nf .nf__links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin: 0; font-weight: 600; color: var(--text); }
+.nf__links a { text-decoration: underline; text-underline-offset: 3px; }
+</style>
