@@ -6,8 +6,7 @@ import Footer from "../components/Footer.astro";
 import Header from "../components/Header.astro";
 import CookieBanner from "../components/CookieBanner.astro";
 import ChatBot from "../components/ChatBot";
-import { Analytics } from "@vercel/analytics/react";
-import { SpeedInsights } from "@vercel/speed-insights/react";
+import ConsentedAnalytics from "../components/ConsentedAnalytics";
 
 const {
   title = "MOTOKASS — Concesionario y Taller de Motos en Ávila",
@@ -157,11 +156,7 @@ const {
     <ChatBot client:only="react" />
     <Footer></Footer>
     <CookieBanner />
-    <Analytics client:only="react" beforeSend={(event) => {
-      if (typeof window !== "undefined" && localStorage.getItem("cookie_consent") !== "accepted") return null;
-      return event;
-    }} />
-    <SpeedInsights client:only="react" />
+    <ConsentedAnalytics client:only="react" />
   </body>
 </html>
 
