@@ -5,8 +5,7 @@ import { isRateLimited, resetRateLimit, getClientIp } from "../../lib/rateLimit"
 let error = "";
 
 if (Astro.request.method === "POST") {
-  // 5 intentos por IP cada 15 minutos. El prefijo evita compartir contador con
-  // los formularios públicos, que usan la IP sola.
+  // 5 intentos por IP cada 15 minutos
   const intentos = `admin-login:${getClientIp(Astro.request)}`;
 
   if (isRateLimited(intentos, { max: 5, windowMs: 15 * 60 * 1000 })) {

@@ -31,7 +31,7 @@ function emailContacto(nombre: string, email: string, telefono: string | undefin
 
 export const POST: APIRoute = async ({ request }) => {
   // Rate limit: 3 mensajes por IP cada 10 minutos
-  if (isRateLimited(getClientIp(request), { max: 3, windowMs: 10 * 60 * 1000 })) {
+  if (isRateLimited(`contacto:${getClientIp(request)}`, { max: 3, windowMs: 10 * 60 * 1000 })) {
     return new Response(JSON.stringify({ error: "Demasiadas solicitudes. Inténtalo más tarde." }), { status: 429 });
   }
 
