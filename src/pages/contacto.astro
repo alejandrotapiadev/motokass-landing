@@ -1,377 +1,111 @@
 ---
+/** Contacto: teléfono, WhatsApp y horario primero; el formulario, para lo que puede esperar. */
 import MainLayout from "../layouts/MainLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import Icon from "../components/ui/Icon.astro";
+import StoreVisit from "../components/home/StoreVisit.astro";
+import { CONTACT_TOPICS, isContactTopic } from "../lib/forms";
+import { openState } from "../lib/opening";
+import { SITE, whatsappUrl } from "../lib/site";
 
-// ?asunto=financiacion → rellena el mensaje (CTA "Calcular financiación" de la home)
-const ASUNTOS: Record<string, string> = {
-  financiacion: "Hola, me gustaría que me preparaseis un cálculo de financiación para la moto: ",
-};
-const mensajeInicial = ASUNTOS[Astro.url.searchParams.get("asunto") ?? ""] ?? "";
+const asked = Astro.url.searchParams.get("asunto");
+const topic = isContactTopic(asked) ? asked : "";
+const now = openState();
+const shortcuts = [
+  { icon: "box", label: "Seguir mi pedido", href: "/mi-pedido" },
+  { icon: "return", label: "Cambiar o devolver", href: "/mi-pedido/cambios" },
+  { icon: "calendar", label: "Pedir cita de taller", href: "/cita-previa" },
+  { icon: "chat", label: "Preguntas frecuentes", href: "/faq" },
+];
 ---
 
 <MainLayout
-  title="Contacto | MOTOKASS Taller y Tienda de Motos"
-  description="Contacta con MOTOKASS en Ávila. Resuelve tus dudas sobre nuestras motos y servicios de taller. Te respondemos en el menor tiempo posible."
+  title="Contacto y horario | MOTOKASS, tienda y taller de motos en Ávila"
+  description={`Llámanos al ${SITE.phoneDisplay}, escríbenos por WhatsApp o ven a la tienda: ${SITE.address.street}, ${SITE.address.city}. ${SITE.scheduleShort}.`}
 >
-  <section class="contact">
-    <div class="contact__overlay">
-      <div class="contact__container">
+  <div class="container ct">
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Contacto" }]} />
+    <h1 class="page-title">Contacto</h1>
+    <ul class="ct__short">
+      {shortcuts.map((s) => <li><a href={s.href}><Icon name={s.icon} size={20} strokeWidth={1.7} /> {s.label}</a></li>)}
+    </ul>
 
-        <header class="contact__header">
-          <h1>Contacto</h1>
-          <p>Cuéntanos qué necesita tu moto y te responderemos lo antes posible.</p>
-        </header>
-
-        <div class="contact__card">
-
-          <div id="success-msg" class="alert alert--success" hidden aria-live="polite">
-            Mensaje enviado correctamente. Te responderemos en breve.
+    <div class="ct__cols">
+      <section aria-labelledby="form-title">
+        <h2 id="form-title" class="sub-title">Escríbenos</h2>
+        <form id="contact-form" class="fields fields--stack">
+          <label class="field full">¿Sobre qué?
+            <select name="topic" required>
+              <option value="" selected={!topic}>Elige una opción</option>
+              {Object.entries(CONTACT_TOPICS).map(([k, label]) => <option value={k} selected={k === topic}>{label}</option>)}
+            </select>
+          </label>
+          <label class="field">Nombre <input name="name" autocomplete="name" required minlength="2" maxlength="120" /></label>
+          <label class="field">Email <input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+          <label class="field full">Teléfono (opcional) <input name="phone" type="tel" autocomplete="tel" maxlength="20" /><small>Si prefieres que te llamemos.</small></label>
+          <label class="field full">Mensaje <textarea name="message" rows="6" required minlength="10" maxlength="4000"></textarea></label>
+          <p class="notice notice--error full" data-form-error role="alert" hidden></p>
+          <div class="full ct__send">
+            <button type="submit" class="btn btn--dark">Enviar mensaje</button>
+            <small>MOTOKASS usa estos datos solo para contestarte. <a class="link" href="/privacidad">Privacidad</a></small>
           </div>
-          <div id="error-msg" class="alert alert--error" hidden aria-live="polite"></div>
+        </form>
+        <div class="notice notice--ok ct__ok" data-form-ok tabindex="-1" hidden><b>Mensaje enviado.</b> Te contestamos por email en horario de tienda.</div>
+        <noscript><p class="notice">El formulario necesita JavaScript. Escríbenos a <a class="link" href={`mailto:${SITE.email}`}>{SITE.email}</a>.</p></noscript>
+      </section>
 
-          <form class="form" id="contact-form" novalidate>
-
-            <div class="form__group">
-              <input type="text" id="name" name="name" required placeholder=" " autocomplete="name" />
-              <label for="name">Nombre <span class="required">*</span></label>
-              <span class="field-error" id="name-error" role="alert"></span>
-            </div>
-
-            <div class="form__group">
-              <input type="email" id="email" name="email" required placeholder=" " autocomplete="email" />
-              <label for="email">Email <span class="required">*</span></label>
-              <span class="field-error" id="email-error" role="alert"></span>
-            </div>
-
-            <div class="form__group">
-              <input type="tel" id="phone" name="phone" placeholder=" " autocomplete="tel" />
-              <label for="phone">Teléfono (opcional)</label>
-            </div>
-
-            <div class="form__group">
-              <textarea id="message" name="message" rows="5" required placeholder=" ">{mensajeInicial}</textarea>
-              <label for="message">Mensaje <span class="required">*</span></label>
-              <span class="field-error" id="message-error" role="alert"></span>
-            </div>
-
-            <div class="form__group form__group--consent">
-              <label class="consent-label">
-                <input type="checkbox" id="privacidad" name="privacidad" required />
-                <span>He leído y acepto la <a href="/privacidad" target="_blank" rel="noopener noreferrer">política de privacidad</a> de MOTOKASS. <span class="required">*</span></span>
-              </label>
-              <span class="field-error" id="privacidad-error" role="alert"></span>
-            </div>
-
-            <p class="privacy-notice">
-              Tus datos se usarán para responder a tu consulta. Responsable: MOTOKASS · info@motokass.com.
-              Puedes ejercer tus derechos de acceso, rectificación y supresión en cualquier momento.
-            </p>
-
-            <button type="submit" id="submit-btn" class="btn-primary">
-              <span id="btn-text">Enviar mensaje</span>
-              <span id="btn-loading" hidden>Enviando...</span>
-            </button>
-
-          </form>
-
-          <div class="linea"></div>
-
-          <a href="tel:+34920000000" class="btn-primary btn-llamar">Llamar</a>
-
+      <aside class="card card--soft ct__data">
+        <p class:list={["ct__now", { "is-ok": now.open }]}><i></i>{now.text}</p>
+        <a class="ct__phone" href={`tel:${SITE.phone}`} data-track="click_call" data-track-location="contact">{SITE.phoneDisplay}</a>
+        <div class="ct__btns">
+          <a class="btn btn--accent" href={`tel:${SITE.phone}`} data-track="click_call" data-track-location="contact"><Icon name="phone" size={18} /> Llamar</a>
+          <a class="btn btn--outline" href={whatsappUrl("Hola, tengo una pregunta: ")} target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="contact"><Icon name="whatsapp" size={18} /> WhatsApp</a>
         </div>
-      </div>
+        <dl>
+          <div><dt>Horario</dt><dd>{SITE.schedule.map((s) => <span>{s.days}<b>{s.hours}</b></span>)}</dd></div>
+          <div><dt>Email</dt><dd><a class="link" href={`mailto:${SITE.email}`}>{SITE.email}</a></dd></div>
+        </dl>
+      </aside>
     </div>
-  </section>
+  </div>
+  <StoreVisit />
 </MainLayout>
 
 <script>
-  const form = document.getElementById("contact-form") as HTMLFormElement;
-  const submitBtn = document.getElementById("submit-btn") as HTMLButtonElement;
-  const btnText = document.getElementById("btn-text")!;
-  const btnLoading = document.getElementById("btn-loading")!;
-  const successMsg = document.getElementById("success-msg")!;
-  const errorMsg = document.getElementById("error-msg")!;
-
-  function clearErrors() {
-    document.querySelectorAll<HTMLElement>(".field-error").forEach((el) => (el.textContent = ""));
-    document.querySelectorAll<HTMLElement>(".input--error").forEach((el) => el.classList.remove("input--error"));
-  }
-
-  function showFieldError(id: string, msg: string) {
-    const err = document.getElementById(`${id}-error`);
-    const field = document.getElementById(id);
-    if (err) err.textContent = msg;
-    if (field) field.classList.add("input--error");
-  }
-
-  function validate(data: Record<string, string>): boolean {
-    let ok = true;
-    clearErrors();
-    if (!data.name.trim()) { showFieldError("name", "Campo obligatorio"); ok = false; }
-    if (!data.email.trim()) { showFieldError("email", "Campo obligatorio"); ok = false; }
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) { showFieldError("email", "Introduce un email válido"); ok = false; }
-    if (!data.message.trim()) { showFieldError("message", "Campo obligatorio"); ok = false; }
-    else if (data.message.trim().length < 10) { showFieldError("message", "El mensaje es demasiado corto"); ok = false; }
-    if (!data.privacidad) { showFieldError("privacidad", "Debes aceptar la política de privacidad para continuar"); ok = false; }
-    return ok;
-  }
-
-  function setLoading(loading: boolean) {
-    submitBtn.disabled = loading;
-    btnText.hidden = loading;
-    btnLoading.hidden = !loading;
-  }
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    successMsg.hidden = true;
-    errorMsg.hidden = true;
-
-    const data = Object.fromEntries(new FormData(form)) as Record<string, string>;
-    if (!validate(data)) return;
-
-    setLoading(true);
-    try {
-      const res = await fetch("/api/contacto", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      const json = await res.json();
-
-      if (res.ok) {
-        form.reset();
-        successMsg.hidden = false;
-        successMsg.scrollIntoView({ behavior: "smooth", block: "center" });
-      } else {
-        errorMsg.textContent = json.error || "Error al enviar. Inténtalo de nuevo.";
-        errorMsg.hidden = false;
-      }
-    } catch {
-      errorMsg.textContent = "Error de conexión. Comprueba tu internet e inténtalo de nuevo.";
-      errorMsg.hidden = false;
-    } finally {
-      setLoading(false);
-    }
-  });
+  import { sendForm } from "../lib/send-form";
+  import { track } from "../lib/analytics";
+  sendForm(document.getElementById("contact-form") as HTMLFormElement, "/api/contacto", ({ topic }) => track("contact_form", { topic }));
 </script>
 
 <style>
-/* ====== LAYOUT ====== */
-
-.contact {
-  min-height: 100vh;
-  padding: 6rem 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: url('/src/assets/img/backgrounds/contacto2.webp') center/cover no-repeat;
-}
-
-.contact__overlay {
-  width: 100%;
-  backdrop-filter: brightness(0.95);
-}
-
-.contact__container {
-  max-width: 800px;
-  margin: 0 auto;
-  text-align: center;
-  color: var(--color-white);
-}
-
-.contact__header h1 {
-  font-size: 3rem;
-  font-weight: 800;
-  margin-bottom: 1rem;
-}
-
-.contact__header p {
-  font-size: 1.15rem;
-  opacity: 0.9;
-  margin-bottom: 3rem;
-}
-
-/* ====== CARD ====== */
-
-.contact__card {
-  background: var(--color-gray-medium);
-  border-radius: 1.2rem;
-  padding: 3rem 2.5rem;
-  box-shadow: 0 20px 50px rgba(0,0,0,0.15);
-  text-align: left;
-  color: var(--color-gray-dark);
-  animation: fadeInUp .6s ease forwards;
-}
-
-/* ====== ALERTS ====== */
-
-.alert {
-  padding: 1rem 1.25rem;
-  border-radius: 10px;
-  margin-bottom: 1.5rem;
-  font-size: 0.95rem;
-  font-weight: 500;
-}
-
-.alert--success {
-  background: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
-}
-
-.alert--error {
-  background: #fef2f2;
-  color: #991b1b;
-  border: 1px solid #fecaca;
-}
-
-/* ====== FORM ====== */
-
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  margin-bottom: 2rem;
-}
-
-.form__group {
-  position: relative;
-}
-
-.form__group input,
-.form__group textarea {
-  width: 100%;
-  padding: 1.2rem 1rem .8rem;
-  border-radius: .8rem;
-  border: 1.5px solid transparent;
-  background: #f5f7f8;
-  font-size: 1rem;
-  transition: .25s ease;
-  box-sizing: border-box;
-}
-
-.form__group textarea {
-  resize: none;
-}
-
-.form__group label {
-  position: absolute;
-  top: 1rem;
-  left: 1rem;
-  font-size: .9rem;
-  color: #777;
-  pointer-events: none;
-  transition: .2s ease;
-}
-
-.required {
-  color: var(--color-secondary);
-}
-
-/* FLOAT */
-
-.form__group input:focus,
-.form__group textarea:focus,
-.form__group input:not(:placeholder-shown),
-.form__group textarea:not(:placeholder-shown) {
-  border-color: var(--color-primary);
-  background: #fff;
-  outline: none;
-}
-
-.form__group input:focus + label,
-.form__group textarea:focus + label,
-.form__group input:not(:placeholder-shown) + label,
-.form__group textarea:not(:placeholder-shown) + label {
-  top: .4rem;
-  font-size: .7rem;
-  color: var(--color-primary);
-}
-
-.form__group input.input--error,
-.form__group textarea.input--error {
-  border-color: #dc2626;
-}
-
-.field-error {
-  color: #dc2626;
-  font-size: 0.78rem;
-  margin-top: 0.3rem;
-  display: block;
-  min-height: 1rem;
-}
-
-.linea {
-  width: 100%;
-  height: 1px;
-  background: #ddd;
-  margin: 1.5rem 0;
-}
-
-/* BUTTONS */
-
-.btn-primary {
-  display: block;
-  width: 100%;
-  padding: 1.1rem;
-  border-radius: .8rem;
-  border: none;
-  font-weight: 700;
-  cursor: pointer;
-  font-size: 1rem;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
-  color: var(--color-white);
-  transition: .25s ease;
-  text-align: center;
-  text-decoration: none;
-  box-sizing: border-box;
-}
-
-.btn-primary:hover:not(:disabled) {
-  transform: translateY(-4px);
-}
-
-.btn-primary:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-
-.btn-llamar {
-  background: linear-gradient(135deg, #16a34a, #15803d);
-}
-
-.consent-label {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 400;
-  color: #374151;
-  line-height: 1.5;
-}
-.consent-label input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  margin-top: 2px;
-  accent-color: var(--color-primary);
-  cursor: pointer;
-}
-.consent-label a { color: var(--color-primary); }
-
-.privacy-notice {
-  font-size: 0.78rem;
-  color: #9ca3af;
-  line-height: 1.6;
-  padding: 0.65rem 0.75rem;
-  background: rgba(255,255,255,0.5);
-  border-radius: 0.5rem;
-  border-left: 3px solid #e2e8f0;
-  margin-top: -0.5rem;
-}
-
-@media (min-width: 768px) {
-  .contact__header h1 { font-size: 3.4rem; }
+.ct { padding-top: 1.1rem; padding-bottom: 3.5rem; }
+.ct .page-title { margin-top: 1.25rem; }
+.ct__short { list-style: none; margin: 1.5rem 0 2.75rem; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; }
+.ct__short a { display: flex; align-items: center; gap: .7rem; height: 100%; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: .95rem 1rem; font-weight: 600; font-size: .93rem; }
+.ct__short a:hover { border-color: var(--ink); }
+.ct__short :global(svg) { color: var(--brand); flex: none; }
+.ct__cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 3rem; align-items: start; }
+.ct form { margin-top: 1.25rem; }
+.ct__send { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.25rem; }
+.ct__send small { color: var(--text-2); font-size: .82rem; line-height: 1.5; flex: 1; min-width: 220px; }
+.ct__ok { margin-top: 1.25rem; padding: 1.1rem 1.25rem; font-size: 1rem; }
+.ct__data { display: grid; gap: 1rem; }
+.ct__now { display: flex; align-items: center; gap: .55rem; margin: 0; font-weight: 600; font-size: .92rem; }
+.ct__now i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; }
+.ct__phone { font-family: var(--font-display); font-weight: 800; font-size: 2.6rem; line-height: 1; }
+.ct__btns { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.ct dl { margin: 0; display: grid; gap: 1rem; font-size: .93rem; }
+.ct dl > div { border-top: 1px solid var(--line); padding-top: .9rem; }
+.ct dt { font-weight: 700; margin-bottom: .35rem; }
+.ct dd { margin: 0; color: var(--text-2); }
+.ct dd span { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 1rem; line-height: 1.75; }
+.ct dd b { color: var(--text); font-weight: 600; }
+@media (max-width: 900px) {
+  .ct { padding-bottom: 2.5rem; }
+  .ct__short { grid-template-columns: 1fr 1fr; margin: 1.25rem 0 1.75rem; gap: .6rem; }
+  .ct__short a { padding: .85rem .8rem; font-size: .87rem; line-height: 1.3; }
+  .ct__cols { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  .ct__data { order: -1; }
+  .ct__send .btn { width: 100%; }
 }
 </style>

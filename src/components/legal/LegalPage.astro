@@ -1,0 +1,57 @@
+---
+/** Marco común de los textos legales: título, fecha e índice entre documentos. */
+import MainLayout from "../../layouts/MainLayout.astro";
+import Breadcrumbs from "../ui/Breadcrumbs.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  /** «29 de diciembre de 2026» */
+  updated?: string;
+  noindex?: boolean;
+}
+const { title, description, updated, noindex } = Astro.props;
+const pages = [
+  { href: "/condiciones-venta", label: "Condiciones de venta" },
+  { href: "/aviso-legal", label: "Aviso legal" },
+  { href: "/privacidad", label: "Privacidad" },
+  { href: "/cookies", label: "Cookies" },
+  { href: "/desistir", label: "Desistir del contrato" },
+];
+const here = Astro.url.pathname.replace(/\/$/, "");
+---
+
+<MainLayout title={`${title} | MOTOKASS`} description={description} noindex={noindex}>
+  <div class="container lg">
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: title }]} />
+    <h1 class="page-title">{title}</h1>
+    {updated && <p class="lg__date">Actualizado el {updated}</p>}
+    <div class="lg__cols">
+      <nav aria-label="Textos legales">{pages.map((p) => <a href={p.href} aria-current={p.href === here ? "page" : undefined}>{p.label}</a>)}</nav>
+      <div class="prose"><slot /></div>
+    </div>
+  </div>
+</MainLayout>
+
+<style>
+.lg { padding-top: 1.1rem; padding-bottom: 4rem; }
+.lg .page-title { margin-top: 1.25rem; }
+.lg__date { color: var(--text-2); font-size: .9rem; margin: .6rem 0 0; }
+.lg__cols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 3.5rem; align-items: start; margin-top: 2rem; }
+.lg nav { position: sticky; top: calc(var(--header-h) + 1.25rem); display: grid; }
+.lg nav a { padding: .65rem .8rem; border-left: 3px solid var(--line); font-size: .95rem; color: var(--text-2); }
+.lg nav a:hover { color: var(--text); }
+.lg nav [aria-current] { border-color: var(--accent); color: var(--text); font-weight: 700; }
+.lg :global(.prose > :first-child), .lg :global(.prose > section:first-child h2) { margin-top: 0; }
+@media (max-width: 900px) {
+  .lg__cols { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 1.25rem; }
+  .lg nav { position: static; display: flex; gap: .5rem; overflow-x: auto; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter); scrollbar-width: none; }
+  .lg nav a { border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; padding: .5rem .9rem; font-size: .86rem; }
+  .lg nav [aria-current] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .lg :global(.prose table) { font-size: .86rem; }
+  .lg :global(.prose table), .lg :global(.prose tbody), .lg :global(.prose tr), .lg :global(.prose td), .lg :global(.prose tbody th) { display: block; }
+  .lg :global(.prose thead) { display: none; }
+  .lg :global(.prose tbody tr) { border-bottom: 1px solid var(--line); padding: .8rem 0; }
+  .lg :global(.prose td), .lg :global(.prose tbody th) { border: 0; padding: .15rem 0; background: none; }
+}
+</style>

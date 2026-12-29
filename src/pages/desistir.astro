@@ -9,6 +9,7 @@
 import MainLayout from "../layouts/MainLayout.astro";
 import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
 import Icon from "../components/ui/Icon.astro";
+import Inline from "../components/legal/Inline.astro";
 import { formatPrice } from "../lib/catalog/types";
 import { exactTime, withdrawalSteps } from "../lib/commerce/aftersales-emails";
 import type { AftersalesRepo } from "../lib/commerce/aftersales-repo";
@@ -18,7 +19,6 @@ import { refundBreakdown, returnWindow } from "../lib/commerce/returns";
 import { emailLinks, getAftersalesRepo, getOrdersRepo, getSiteUrl, sendWithResend, storeEmail } from "../lib/commerce/server";
 import { STORE_CONFIG } from "../lib/commerce/store-config";
 import { registerWithdrawal, withdrawalSchema, type WithdrawalResult } from "../lib/commerce/withdrawal-service";
-import { parseInline } from "../lib/legal/text";
 import { getClientIp, isRateLimited } from "../lib/rateLimit";
 import { SITE } from "../lib/site";
 
@@ -81,7 +81,7 @@ const days = STORE_CONFIG.returns?.withdrawalDays ?? 14;
           {refund != null && refund > 0 && <div><dt>Devolvemos</dt><dd>{formatPrice(refund)}, por el mismo medio de pago</dd></div>}
         </dl>
         <h2 class="sub-title">Qué tienes que hacer</h2>
-        <ol>{withdrawalSteps(r.at).map((s) => <li>{parseInline(s).map((p) => (p.bold ? <b>{p.text}</b> : p.text))}</li>)}</ol>
+        <ol>{withdrawalSteps(r.at).map((s) => <li><Inline text={s} /></li>)}</ol>
         <p class="is-muted">Nuestra dirección: {SITE.name}, {SITE.address.street}, {SITE.address.postalCode} {SITE.address.city}. Pon el número de pedido dentro de la caja. Si quieres nuestra etiqueta, contesta al email del justificante y te la mandamos.</p>
       </>
     ) : (

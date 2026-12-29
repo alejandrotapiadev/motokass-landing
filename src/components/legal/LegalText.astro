@@ -1,0 +1,29 @@
+---
+/** Pinta los textos legales que están como datos (condiciones de venta). */
+import type { LegalSection } from "../../lib/legal/text";
+import Inline from "./Inline.astro";
+
+interface Props {
+  sections: LegalSection[];
+  /** Enseña lo que falta por confirmar. */
+  draft: boolean;
+}
+const { sections, draft } = Astro.props;
+---
+
+{sections.map((s) => (
+  <section id={s.id}>
+    <h2>{s.title}</h2>
+    {s.blocks.map((b) => {
+      if ("p" in b) return <p><Inline text={b.p} /></p>;
+      if ("ul" in b) return <ul>{b.ul.map((t) => <li><Inline text={t} /></li>)}</ul>;
+      if ("ol" in b) return <ol>{b.ol.map((t) => <li><Inline text={t} /></li>)}</ol>;
+      return draft && <p><mark>Pendiente: {b.pending}</mark></p>;
+    })}
+  </section>
+))}
+
+<style>
+section { scroll-margin-top: calc(var(--header-h) + 1.25rem); }
+mark { background: #FFF6E0; color: #7A5200; padding: .15rem .4rem; border-radius: 3px; }
+</style>

@@ -1,0 +1,30 @@
+---
+/** Página de un solo mensaje: confirmaciones y avisos. */
+import MainLayout from "../layouts/MainLayout.astro";
+import Icon from "./ui/Icon.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  ok?: boolean;
+  links: { label: string; href: string }[];
+}
+const { title, description, ok = false, links } = Astro.props;
+---
+
+<MainLayout title={`${title} | MOTOKASS`} description={description} noindex>
+  <section class="container sp">
+    <span class:list={["sp__icon", { ok }]}><Icon name={ok ? "check" : "info"} size={28} strokeWidth={2.4} /></span>
+    <h1 class="page-title">{title}</h1>
+    <p><slot /></p>
+    <p class="sp__links">{links.map((l, i) => <a class={`btn ${i ? "btn--outline" : "btn--dark"}`} href={l.href}>{l.label}</a>)}</p>
+  </section>
+</MainLayout>
+
+<style>
+.sp { padding-top: 4rem; padding-bottom: 5rem; display: grid; justify-items: center; text-align: center; }
+.sp__icon { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--paper-2); color: var(--text-2); margin-bottom: 1.25rem; }
+.sp__icon.ok { background: var(--ok); color: #fff; }
+.sp p { color: var(--text-2); line-height: 1.6; max-width: 54ch; margin: 1rem 0 0; }
+.sp .sp__links { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; margin-top: 1.75rem; }
+</style>

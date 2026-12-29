@@ -1,0 +1,10 @@
+---
+/** Texto con **negrita** y [enlaces](/ruta), sin HTML dentro de los datos. */
+import { parseInline } from "../../lib/legal/text";
+
+interface Props {
+  text: string;
+}
+const parts = parseInline(Astro.props.text);
+---
+{parts.map((p) => (p.href ? <a class="link" href={p.href}>{p.text}</a> : p.bold ? <b>{p.text}</b> : p.text))}

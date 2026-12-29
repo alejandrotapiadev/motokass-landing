@@ -1,411 +1,170 @@
 ---
+/** Cita de taller en una página: qué necesitas, qué hueco y tus datos. */
 import MainLayout from "../layouts/MainLayout.astro";
-import { MOTIVOS_CITA } from "../lib/validacion";
+import DayGrid from "../components/DayGrid.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import Icon from "../components/ui/Icon.astro";
+import { APPOINTMENT_HOURS, bookableWeeks, isService, SERVICES } from "../lib/appointments";
+import { SITE } from "../lib/site";
 
-// ?motivo=prueba&moto=Rieju%20Aventura%20500 → llega desde las fichas de moto / home
-const MOTIVOS: readonly string[] = MOTIVOS_CITA;
-const motivoParam = Astro.url.searchParams.get("motivo") ?? "";
-const motivoInicial = MOTIVOS.includes(motivoParam) ? motivoParam : "";
-const motoParam = (Astro.url.searchParams.get("moto") ?? "").slice(0, 80);
-const esPrueba = motivoInicial === "prueba";
+const params = Astro.url.searchParams;
+const wantedService = params.get("motivo");
+const service = isService(wantedService) ? wantedService : "";
+const moto = (params.get("moto") ?? "").slice(0, 120);
+const notes = (params.get("nota") ?? "").slice(0, 500);
+const wantedDay = params.get("fecha") ?? "";
+
+const weeks = bookableWeeks();
+const firstWeeks = weeks.slice(0, 3), laterWeeks = weeks.slice(3);
+const openLater = laterWeeks.flat().some((d) => d.day === wantedDay && d.hours.length > 0);
+const steps = [
+  "Nos llega tu petición y miramos la agenda.",
+  "Te confirmamos por email o por teléfono, en horario de tienda.",
+  `Traes la moto a ${SITE.address.street}, ${SITE.address.city}.`,
+];
 ---
 
 <MainLayout
-  title="Agendar Cita | MOTOKASS Taller de Motos"
-  description="Reserva tu cita en el taller de MOTOKASS. Mantenimiento, revisión, reparación y diagnóstico para tu moto en Ávila."
+  title="Cita previa para el taller de motos en Ávila | MOTOKASS"
+  description="Pide cita en el taller de MOTOKASS en Ávila: mantenimiento, revisión, reparación, diagnóstico o montaje. Elige día y hora y te lo confirmamos."
 >
-  <div class="page-wrapper">
-    <div class="container">
-      <div class="form-header">
-        <h1>{esPrueba ? "Reservar una prueba de moto" : "Agendar una cita"}</h1>
-        <p>{esPrueba
-          ? "Elige día y hora, dinos qué moto quieres probar y te confirmaremos la prueba por email."
-          : "Rellena el formulario y te confirmaremos la cita por email."}</p>
+  <div class="container cp">
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Taller", href: "/taller" }, { label: "Cita previa" }]} />
+    <h1 class="page-title">Pide cita en el taller</h1>
+    <div class="cp__cols">
+      <div>
+        <form id="appointment-form">
+          <fieldset>
+            <legend>1. ¿Qué necesitas?</legend>
+            <div class="cp__services">
+              {Object.entries(SERVICES).map(([k, s]) => (
+                <label class="cp__card">
+                  <input type="radio" name="motivo" value={k} checked={k === service} required />
+                  <Icon name={s.icon} size={24} strokeWidth={1.6} />
+                  <span><b>{s.label}</b><small>{s.hint}</small></span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>2. ¿Qué día te viene bien?</legend>
+            <div class="cp__head" aria-hidden="true">{["Lun", "Mar", "Mié", "Jue", "Vie"].map((d) => <span>{d}</span>)}</div>
+            <DayGrid weeks={firstWeeks} selected={wantedDay} />
+            <details open={openLater}>
+              <summary><span class="link cp__more">Ver más fechas</span><span class="link cp__less">Ver menos fechas</span></summary>
+              <DayGrid weeks={laterWeeks} selected={wantedDay} />
+            </details>
+          </fieldset>
+
+          <fieldset>
+            <legend>3. ¿A qué hora?</legend>
+            <div class="cp__hours">
+              {APPOINTMENT_HOURS.map((h) => <label class="cp__hour"><input type="radio" name="hora" value={h} required /><span>{h}</span></label>)}
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>4. Tu moto y tus datos</legend>
+            <div class="fields fields--stack">
+              <label class="field full">Marca y modelo <input name="vehiculo" value={moto} placeholder="Rieju MR Pro 300, Sherco 250 SE…" required minlength="2" maxlength="120" /></label>
+              <label class="field">Nombre <input name="nombre" autocomplete="name" required minlength="2" maxlength="120" /></label>
+              <label class="field">Teléfono (opcional) <input name="telefono" type="tel" autocomplete="tel" maxlength="20" /></label>
+              <label class="field full">Email <input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+              <label class="field full">¿Algo que debamos saber? (opcional) <textarea name="resumen" rows="3" maxlength="1000" placeholder="Kilómetros, ruidos, qué quieres montar…">{notes}</textarea></label>
+            </div>
+          </fieldset>
+
+          <p class="notice notice--error" data-form-error role="alert" hidden></p>
+          <button type="submit" class="btn btn--accent cp__send">Pedir cita</button>
+          <p class="cp__legal">MOTOKASS usa estos datos solo para gestionar tu cita. <a class="link" href="/privacidad">Privacidad</a></p>
+        </form>
+        <div class="card cp__ok" data-form-ok tabindex="-1" hidden>
+          <span><Icon name="check" size={26} strokeWidth={2.6} /></span>
+          <h2 class="sub-title">Petición enviada</h2>
+          <p>Has pedido el <b id="ok-when"></b>. Te confirmamos por email o por teléfono en horario de tienda.</p>
+          <p><a class="btn btn--outline" href="/">Volver a la portada</a></p>
+        </div>
+        <noscript><p class="notice">Para pedir cita sin JavaScript, llámanos al <a class="link" href={`tel:${SITE.phone}`}>{SITE.phoneDisplay}</a>.</p></noscript>
       </div>
 
-      <div id="success-msg" class="alert alert--success" hidden aria-live="polite">
-        Tu cita ha sido registrada correctamente. Recibirás un email de confirmación en breve.
-      </div>
-      <div id="error-msg" class="alert alert--error" hidden aria-live="polite"></div>
-
-      <form id="cita-form" novalidate>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label for="nombre">Nombre completo <span class="required">*</span></label>
-            <input type="text" id="nombre" name="nombre" placeholder="Ej: Juan García" autocomplete="name" />
-            <span class="field-error" id="nombre-error" role="alert"></span>
-          </div>
-          <div class="form-group">
-            <label for="email">Email <span class="required">*</span></label>
-            <input type="email" id="email" name="email" placeholder="juan@email.com" autocomplete="email" />
-            <span class="field-error" id="email-error" role="alert"></span>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label for="telefono">Teléfono <span class="optional">(opcional)</span></label>
-            <input type="tel" id="telefono" name="telefono" placeholder="600 000 000" autocomplete="tel" />
-          </div>
-          <div class="form-group">
-            <label for="vehiculo">{esPrueba ? "Moto que quieres probar" : "Vehículo"} <span class="required">*</span></label>
-            <input type="text" id="vehiculo" name="vehiculo" placeholder="Ej: Rieju MRT 50 2023" value={motoParam} />
-            <span class="field-error" id="vehiculo-error" role="alert"></span>
-          </div>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label for="fecha">Fecha de la cita <span class="required">*</span></label>
-            <input type="date" id="fecha" name="fecha" />
-            <span class="field-error" id="fecha-error" role="alert"></span>
-          </div>
-          <div class="form-group">
-            <label for="hora">Hora <span class="required">*</span></label>
-            <select id="hora" name="hora">
-              <option value="">Selecciona una hora</option>
-              <option value="10:00">10:00</option>
-              <option value="11:00">11:00</option>
-              <option value="12:00">12:00</option>
-              <option value="13:00">13:00</option>
-              <option value="15:30">15:30</option>
-              <option value="16:00">16:00</option>
-              <option value="17:00">17:00</option>
-              <option value="18:00">18:00</option>
-            </select>
-            <span class="field-error" id="hora-error" role="alert"></span>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="motivo">Motivo <span class="required">*</span></label>
-          <select id="motivo" name="motivo">
-            <option value="" selected={!motivoInicial}>Selecciona un motivo</option>
-            <option value="mantenimiento" selected={motivoInicial === "mantenimiento"}>Mantenimiento</option>
-            <option value="revision" selected={motivoInicial === "revision"}>Revisión</option>
-            <option value="reparacion" selected={motivoInicial === "reparacion"}>Reparación</option>
-            <option value="diagnostico" selected={motivoInicial === "diagnostico"}>Diagnóstico electrónico</option>
-            <option value="prueba" selected={motivoInicial === "prueba"}>Prueba de moto</option>
-            <option value="otro" selected={motivoInicial === "otro"}>Otro</option>
-          </select>
-          <span class="field-error" id="motivo-error" role="alert"></span>
-        </div>
-
-        <div class="form-group">
-          <label for="resumen">Descripción <span class="optional">(opcional)</span></label>
-          <textarea id="resumen" name="resumen" placeholder="Describe brevemente el problema o el servicio que necesitas"></textarea>
-        </div>
-
-        <div class="form-group">
-          <label class="consent-label">
-            <input type="checkbox" id="privacidad" name="privacidad" required />
-            <span>He leído y acepto la <a href="/privacidad" target="_blank" rel="noopener noreferrer">política de privacidad</a> de MOTOKASS. <span class="required">*</span></span>
-          </label>
-          <span class="field-error" id="privacidad-error" role="alert"></span>
-        </div>
-
-        <p class="privacy-notice">
-          Tus datos se usarán exclusivamente para gestionar tu cita en el taller. Responsable: MOTOKASS · info@motokass.com · C. de la Virgen María, 20, Ávila.
-          Puedes ejercer tus derechos de acceso, rectificación y supresión en cualquier momento.
-        </p>
-
-        <button type="submit" id="submit-btn" class="btn-submit">
-          <span id="btn-text">Agendar cita</span>
-          <span id="btn-loading" hidden>Enviando...</span>
-        </button>
-
-      </form>
+      <aside class="card card--soft">
+        <h2>Qué pasa después</h2>
+        <ol>{steps.map((s) => <li>{s}</li>)}</ol>
+        <h2>Horario</h2>
+        <p class="cp__sched">{SITE.schedule.map((s) => <span>{s.days}<b>{s.hours}</b></span>)}</p>
+        <a class="btn btn--outline btn--block" href={`tel:${SITE.phone}`} data-track="click_call" data-track-location="appointment"><Icon name="phone" size={18} /> {SITE.phoneDisplay}</a>
+      </aside>
     </div>
   </div>
 </MainLayout>
 
 <script>
-  import { esDiaCerrado, toDateStr } from '../utils/festivos';
-  import { track } from '../lib/analytics';
+  import { sendForm } from "../lib/send-form";
+  import { track } from "../lib/analytics";
+  import { longDay } from "../lib/commerce/delivery";
 
-  const form = document.getElementById("cita-form") as HTMLFormElement;
-  const submitBtn = document.getElementById("submit-btn") as HTMLButtonElement;
-  const btnText = document.getElementById("btn-text")!;
-  const btnLoading = document.getElementById("btn-loading")!;
-  const successMsg = document.getElementById("success-msg")!;
-  const errorMsg = document.getElementById("error-msg")!;
+  const form = document.getElementById("appointment-form") as HTMLFormElement;
+  const hours = [...form.querySelectorAll<HTMLInputElement>("[name=hora]")];
 
-  const fechaInput = document.getElementById("fecha") as HTMLInputElement;
-  fechaInput.min = new Date().toISOString().split("T")[0];
-
-  const fechaParam = new URLSearchParams(window.location.search).get("fecha");
-  if (fechaParam) fechaInput.value = fechaParam;
-
-  fechaInput.addEventListener("change", () => {
-    if (!fechaInput.value) return;
-    const date = new Date(fechaInput.value + "T12:00:00");
-    if (esDiaCerrado(date)) {
-      fechaInput.value = "";
-      showFieldError("fecha", "Ese día el taller está cerrado (fin de semana o festivo). Elige un día laborable.");
-      fechaInput.classList.add("input--error");
-    } else {
-      document.getElementById("fecha-error")!.textContent = "";
-      fechaInput.classList.remove("input--error");
+  /** Cada día tiene sus horas: los viernes por la tarde, por ejemplo, no se abre. */
+  function syncHours() {
+    const day = form.querySelector<HTMLInputElement>("[name=fecha]:checked");
+    const free = day?.dataset.hours?.split(" ");
+    for (const h of hours) {
+      h.disabled = free ? !free.includes(h.value) : false;
+      if (h.disabled) h.checked = false;
     }
-  });
-
-  function clearErrors() {
-    document.querySelectorAll<HTMLElement>(".field-error").forEach((el) => (el.textContent = ""));
-    document.querySelectorAll<HTMLElement>(".input--error").forEach((el) => el.classList.remove("input--error"));
   }
+  form.addEventListener("change", (e) => { if ((e.target as HTMLInputElement).name === "fecha") syncHours(); });
+  syncHours();
 
-  function showFieldError(id: string, msg: string) {
-    const err = document.getElementById(`${id}-error`);
-    const field = document.getElementById(id);
-    if (err) err.textContent = msg;
-    if (field) field.classList.add("input--error");
-  }
-
-  function validate(data: Record<string, string>): boolean {
-    let ok = true;
-    clearErrors();
-    if (!data.nombre.trim()) { showFieldError("nombre", "Campo obligatorio"); ok = false; }
-    if (!data.email.trim()) { showFieldError("email", "Campo obligatorio"); ok = false; }
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) { showFieldError("email", "Introduce un email válido"); ok = false; }
-    if (!data.vehiculo.trim()) { showFieldError("vehiculo", "Campo obligatorio"); ok = false; }
-    if (!data.fecha) { showFieldError("fecha", "Selecciona una fecha"); ok = false; }
-    else if (esDiaCerrado(new Date(data.fecha + "T12:00:00"))) { showFieldError("fecha", "Ese día el taller está cerrado (fin de semana o festivo). Elige un día laborable."); ok = false; }
-    if (!data.hora) { showFieldError("hora", "Selecciona una hora"); ok = false; }
-    if (!data.motivo) { showFieldError("motivo", "Selecciona un motivo"); ok = false; }
-    if (!data.privacidad) { showFieldError("privacidad", "Debes aceptar la política de privacidad para continuar"); ok = false; }
-    return ok;
-  }
-
-  function setLoading(loading: boolean) {
-    submitBtn.disabled = loading;
-    btnText.hidden = loading;
-    btnLoading.hidden = !loading;
-  }
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    successMsg.hidden = true;
-    errorMsg.hidden = true;
-
-    const data = Object.fromEntries(new FormData(form)) as Record<string, string>;
-    if (!validate(data)) return;
-
-    setLoading(true);
-    try {
-      const res = await fetch("/api/agendar-cita", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      const json = await res.json();
-
-      if (res.ok) {
-        track(data.motivo === "prueba" ? "book_test_ride" : "book_workshop", { motivo: data.motivo, vehiculo: data.vehiculo });
-        form.reset();
-        successMsg.hidden = false;
-        successMsg.scrollIntoView({ behavior: "smooth", block: "center" });
-      } else {
-        errorMsg.textContent = json.error || "Error al enviar. Inténtalo de nuevo.";
-        errorMsg.hidden = false;
-      }
-    } catch {
-      errorMsg.textContent = "Error de conexión. Comprueba tu internet e inténtalo de nuevo.";
-      errorMsg.hidden = false;
-    } finally {
-      setLoading(false);
-    }
+  sendForm(form, "/api/agendar-cita", ({ fecha, hora, motivo, vehiculo }) => {
+    document.getElementById("ok-when")!.textContent = `${longDay(fecha)} a las ${hora}`;
+    track(motivo === "prueba" ? "book_test_ride" : "book_workshop", { motivo, vehiculo });
   });
 </script>
 
 <style>
-.page-wrapper {
-  min-height: 100vh;
-  padding: 3rem 1rem;
-  background: #f8fafc;
-}
-
-.container {
-  max-width: 680px;
-  margin: 0 auto;
-  background: white;
-  padding: 2.5rem 2rem;
-  border-radius: 16px;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
-}
-
-.form-header {
-  text-align: center;
-  margin-bottom: 2rem;
-}
-
-.form-header h1 {
-  color: var(--color-primary);
-  font-size: 1.8rem;
-  margin-bottom: 0.5rem;
-}
-
-.form-header p {
-  color: #666;
-  font-size: 0.95rem;
-}
-
-.alert {
-  padding: 1rem 1.25rem;
-  border-radius: 10px;
-  margin-bottom: 1.5rem;
-  font-size: 0.95rem;
-  font-weight: 500;
-}
-
-.alert--success {
-  background: #ecfdf5;
-  color: #065f46;
-  border: 1px solid #a7f3d0;
-}
-
-.alert--error {
-  background: #fef2f2;
-  color: #991b1b;
-  border: 1px solid #fecaca;
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 1.25rem;
-}
-
-label {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #374151;
-  margin-bottom: 0.4rem;
-}
-
-.required {
-  color: var(--color-secondary);
-}
-
-.optional {
-  font-weight: 400;
-  color: #9ca3af;
-  font-size: 0.8rem;
-}
-
-input,
-select,
-textarea {
-  width: 100%;
-  padding: 0.75rem 0.9rem;
-  border: 1.5px solid #e5e7eb;
-  border-radius: 8px;
-  font-size: 0.95rem;
-  color: #111827;
-  background: #fff;
-  transition: border-color 0.2s, box-shadow 0.2s;
-  box-sizing: border-box;
-}
-
-input:focus,
-select:focus,
-textarea:focus {
-  outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(31, 63, 122, 0.1);
-}
-
-input.input--error,
-select.input--error,
-textarea.input--error {
-  border-color: #dc2626;
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: #9ca3af;
-}
-
-textarea {
-  resize: vertical;
-  min-height: 100px;
-}
-
-.field-error {
-  color: #dc2626;
-  font-size: 0.78rem;
-  margin-top: 0.3rem;
-  min-height: 1rem;
-}
-
-.btn-submit {
-  width: 100%;
-  padding: 0.9rem;
-  background: var(--color-primary);
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: filter 0.2s, transform 0.15s;
-  margin-top: 0.5rem;
-}
-
-.btn-submit:hover:not(:disabled) {
-  filter: brightness(1.1);
-  transform: translateY(-1px);
-}
-
-.btn-submit:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-}
-
-.consent-label {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 400;
-  color: #374151;
-  line-height: 1.5;
-}
-.consent-label input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  margin-top: 2px;
-  accent-color: var(--color-primary);
-  cursor: pointer;
-}
-.consent-label a { color: var(--color-primary); }
-
-.privacy-notice {
-  font-size: 0.78rem;
-  color: #9ca3af;
-  line-height: 1.6;
-  margin: -0.5rem 0 0.75rem;
-  padding: 0.75rem;
-  background: #f8fafc;
-  border-radius: 0.5rem;
-  border-left: 3px solid #e2e8f0;
-}
-
-@media (max-width: 600px) {
-  .form-row {
-    grid-template-columns: 1fr;
-  }
-
-  .container {
-    padding: 1.75rem 1.25rem;
-  }
+.cp { padding-top: 1.1rem; padding-bottom: 4rem; }
+.cp .page-title { margin-top: 1.25rem; }
+.cp__cols { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 3rem; align-items: start; margin-top: 1.75rem; }
+.cp fieldset { border: 0; margin: 0 0 2.25rem; padding: 0; min-width: 0; }
+.cp legend { font-family: var(--font-display); font-weight: 800; font-size: 1.55rem; text-transform: uppercase; line-height: 1; padding: 0; margin-bottom: 1rem; }
+.cp__services { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+.cp__card { display: flex; gap: .8rem; align-items: flex-start; border: 1.5px solid var(--line); border-radius: var(--radius-lg); padding: 1rem; cursor: pointer; }
+.cp__card :global(svg) { color: var(--brand); flex: none; }
+.cp__card b { display: block; font-size: .95rem; line-height: 1.3; }
+.cp__card small { display: block; color: var(--text-2); font-size: .82rem; line-height: 1.4; margin-top: .15rem; }
+.cp__card input, .cp__hour input { position: absolute; opacity: 0; pointer-events: none; }
+.cp__card, .cp__hour { position: relative; }
+.cp__card:has(:checked) { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: #FBFBFA; }
+.cp__card:has(:focus-visible), .cp__hour :focus-visible + span { box-shadow: 0 0 0 3px rgba(31, 63, 122, .35); }
+.cp__head { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; margin-bottom: .5rem; font-size: .76rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); text-align: center; }
+.cp__hour span { display: grid; place-items: center; min-height: 48px; border: 1.5px solid var(--line); border-radius: var(--radius); cursor: pointer; font-weight: 600; }
+.cp__hour:hover span { border-color: var(--ink); }
+.cp__hour :checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+.cp__hour :disabled + span { background: var(--paper-2); border-color: var(--paper-2); color: #9A9CA3; cursor: not-allowed; text-decoration: line-through; }
+.cp__hours { display: grid; grid-template-columns: repeat(8, 1fr); gap: .5rem; }
+.cp details { margin-top: .25rem; }
+.cp summary { list-style: none; cursor: pointer; padding: .5rem 0 .8rem; font-weight: 600; font-size: .92rem; }
+.cp summary::-webkit-details-marker { display: none; }
+.cp details:not([open]) .cp__less, .cp details[open] .cp__more { display: none; }
+.cp__send { min-width: 240px; margin-top: 1rem; }
+.cp__legal { color: var(--text-2); font-size: .82rem; margin: .8rem 0 0; }
+.cp__ok { display: grid; justify-items: start; gap: .8rem; padding: 2rem; }
+.cp__ok > span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--ok); color: #fff; }
+.cp__ok p { margin: 0; line-height: 1.6; }
+.cp aside h2 { font-family: var(--font-body); font-size: 1.02rem; margin: 0 0 .7rem; }
+.cp aside ol { margin: 0 0 1.5rem; padding-left: 1.2rem; display: grid; gap: .5rem; color: var(--text-2); font-size: .92rem; line-height: 1.5; }
+.cp__sched { margin: 0 0 1.25rem; font-size: .92rem; color: var(--text-2); }
+.cp__sched span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; line-height: 1.8; }
+.cp__sched b { color: var(--text); font-weight: 600; }
+@media (max-width: 900px) {
+  .cp__cols { grid-template-columns: minmax(0, 1fr); gap: 2rem; margin-top: 1.25rem; }
+  .cp__services { grid-template-columns: 1fr 1fr; gap: .6rem; }
+  .cp__card { padding: .85rem .8rem; flex-direction: column; gap: .5rem; }
+  .cp__hours { grid-template-columns: repeat(4, 1fr); }
+  .cp__send { width: 100%; }
 }
 </style>

@@ -21,10 +21,28 @@ const ga4 = Boolean(import.meta.env.PUBLIC_GA4_ID);
 <script>
   const KEY = "cookie_consent";
   const banner = document.getElementById("cookie-banner");
-  const read = () => { try { return localStorage.getItem(KEY); } catch { return "rejected"; } };
+  const DATE = "cookie_consent_date";
+  /** La elección caduca a los 24 meses, como recomienda la AEPD. */
+  const MAX_AGE = 730 * 86_400_000;
+
+  function read(): string | null {
+    try {
+      const value = localStorage.getItem(KEY);
+      const date = Number(localStorage.getItem(DATE));
+      if (value && !date) localStorage.setItem(DATE, String(Date.now()));
+      if (!date || Date.now() - date < MAX_AGE) return value;
+      localStorage.removeItem(KEY);
+      return null;
+    } catch {
+      return "rejected";
+    }
+  }
 
   function save(value: string) {
-    try { localStorage.setItem(KEY, value); } catch { /* modo privado */ }
+    try {
+      localStorage.setItem(KEY, value);
+      localStorage.setItem(DATE, String(Date.now()));
+    } catch { /* modo privado */ }
     banner?.setAttribute("hidden", "");
     // Avisa al resto de la página para cargar o parar la medición
     window.dispatchEvent(new CustomEvent("cookie-consent-change", { detail: value }));

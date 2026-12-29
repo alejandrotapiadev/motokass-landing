@@ -39,3 +39,6 @@ export function parseInline(text: string): InlinePart[] {
   if (last < text.length) out.push({ text: text.slice(last) });
   return out;
 }
+
+/** El mismo texto sin formato, para buscadores y para el asistente. */
+export const plainText = (text: string): string => parseInline(text).map((p) => p.text).join("");

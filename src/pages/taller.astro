@@ -1,548 +1,101 @@
 ---
+/** Taller: qué hacemos, qué días hay sitio y cuándo abrimos. */
+import { Image } from "astro:assets";
 import MainLayout from "../layouts/MainLayout.astro";
-import tallerBg from "../assets/img/backgrounds/taller.png";
-import CalendarioCitas from "../components/CalendarioCitas";
+import DayGrid from "../components/DayGrid.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import Icon from "../components/ui/Icon.astro";
+import taller from "../assets/img/backgrounds/taller.png";
+import { bookableWeeks } from "../lib/appointments";
+import { SITE } from "../lib/site";
 
-const servicios = [
-  {
-    titulo: "Cambio de aceite",
-    descripcion: "Lubricantes de primera calidad para cada motor. El mantenimiento más importante para alargar la vida de tu moto.",
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
-  },
-  {
-    titulo: "Frenos y suspensiones",
-    descripcion: "Seguridad y control en cada frenada. Revisamos pastillas, discos, líquidos y amortiguadores con precisión.",
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>`,
-  },
-  {
-    titulo: "Diagnóstico electrónico",
-    descripcion: "Herramientas profesionales para detectar cualquier avería. Sin sorpresas: te explicamos qué necesita tu moto.",
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="2" x2="9" y2="4"/><line x1="15" y1="2" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="22"/><line x1="15" y1="20" x2="15" y2="22"/><line x1="20" y1="9" x2="22" y2="9"/><line x1="20" y1="14" x2="22" y2="14"/><line x1="2" y1="9" x2="4" y2="9"/><line x1="2" y1="14" x2="4" y2="14"/></svg>`,
-  },
-  {
-    titulo: "Revisión general",
-    descripcion: "Puesta a punto completa: motor, transmisión, frenos, electricidad y neumáticos. Tu moto lista para rodar.",
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="2"/><path d="m9 12 2 2 4-4"/></svg>`,
-  },
+const services = [
+  { icon: "oil", title: "Cambio de aceite", text: "El mantenimiento que más alarga la vida de tu moto, con el lubricante que pide cada motor.", motivo: "mantenimiento" },
+  { icon: "brake", title: "Frenos y suspensiones", text: "Pastillas, discos, líquidos y amortiguadores.", motivo: "revision" },
+  { icon: "diagnostic", title: "Diagnóstico electrónico", text: "Leemos los errores de la moto y te explicamos qué necesita antes de tocar nada.", motivo: "diagnostico" },
+  { icon: "check", title: "Revisión general", text: "Motor, transmisión, frenos, electricidad y neumáticos.", motivo: "revision" },
+  { icon: "wrench", title: "Reparación", text: "¿Hace un ruido raro o no arranca? Tráela y te damos presupuesto.", motivo: "reparacion" },
+  { icon: "bolt", title: "Montaje", text: "Neumáticos, intercomunicadores o protecciones: lo compras aquí y te lo llevas montado.", motivo: "otro" },
 ];
-
-const horarioSemanal = [
-  { dia: "Lunes",     horas: ["10:00 – 13:45", "15:30 – 19:00"], abierto: true },
-  { dia: "Martes",    horas: ["10:00 – 13:45", "15:30 – 19:00"], abierto: true },
-  { dia: "Miércoles", horas: ["10:00 – 13:45", "15:30 – 19:00"], abierto: true },
-  { dia: "Jueves",    horas: ["10:00 – 13:45", "15:30 – 19:00"], abierto: true },
-  { dia: "Viernes",   horas: ["10:00 – 14:00"],                  abierto: true },
-  { dia: "Sábado",    horas: [],                                  abierto: false },
-  { dia: "Domingo",   horas: [],                                  abierto: false },
-];
+const weeks = bookableWeeks().slice(0, 3);
 ---
 
 <MainLayout
-  title="Taller Mecánico MOTOKASS — Revisión y reparación de motos en Ávila"
-  description="Servicio oficial de taller para motos Rieju y Sherco en Ávila. Cambio de aceite, frenos, diagnóstico electrónico y revisiones completas. Agenda tu cita online."
+  title="Taller de motos en Ávila | Revisión, reparación y montaje | MOTOKASS"
+  description="Taller de motos en Ávila especializado en Rieju y Sherco, abierto a todas las marcas. Aceite, frenos, diagnóstico, revisiones y montaje. Pide cita online."
 >
-
-  <!-- HERO -->
-  <div class="taller-hero" style={`background-image: url('${tallerBg.src}')`}>
-    <div class="hero-overlay">
-      <div class="container">
-        <div class="hero-content">
-          <span class="hero-badge">Servicio oficial · Rieju &amp; Sherco</span>
-          <h1>Taller Mecánico</h1>
-          <p class="hero-sub">Cuidamos tu moto como si fuera nuestra.</p>
-          <a href="/cita-previa" class="hero-btn">Reservar cita</a>
+  <section class="th">
+    <div class="container th__in">
+      <div>
+        <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Taller" }]} />
+        <h1 class="page-title">Taller de motos en Ávila</h1>
+        <p>Somos especialistas en Rieju y Sherco, y aceptamos cualquier marca.</p>
+        <div class="th__cta">
+          <a class="btn btn--accent" href="/cita-previa" data-track="book_workshop" data-track-location="workshop_hero">Pedir cita</a>
+          <a class="btn btn--outline-light" href={`tel:${SITE.phone}`} data-track="click_call" data-track-location="workshop"><Icon name="phone" size={18} /> {SITE.phoneDisplay}</a>
         </div>
       </div>
+      <Image src={taller} alt="Taller de MOTOKASS en Ávila, con dos elevadores de moto" widths={[640, 1080]} sizes="(max-width: 900px) 100vw, 50vw" loading="eager" />
     </div>
-  </div>
+  </section>
 
-  <!-- SERVICIOS -->
-  <section class="section bg-white">
+  <section class="section" aria-labelledby="services-title">
     <div class="container">
-      <div class="section-header">
-        <h2>Nuestros servicios</h2>
-        <p>Del mantenimiento rutinario a la reparación más exigente.</p>
-      </div>
-      <div class="servicios-grid">
-        {servicios.map(s => (
-          <div class="servicio-card">
-            <div class="servicio-icon" set:html={s.svg} />
-            <h3>{s.titulo}</h3>
-            <p>{s.descripcion}</p>
-          </div>
+      <h2 id="services-title" class="sub-title">Qué hacemos</h2>
+      <ul class="ts">
+        {services.map((s) => (
+          <li><a href={`/cita-previa?motivo=${s.motivo}`}>
+            <Icon name={s.icon} size={28} strokeWidth={1.5} /><b>{s.title}</b><p>{s.text}</p><span class="link-arrow">Pedir cita <Icon name="arrow-right" size={14} /></span>
+          </a></li>
         ))}
-      </div>
+      </ul>
     </div>
   </section>
 
-  <!-- DISPONIBILIDAD -->
-  <section class="section bg-light">
-    <div class="container">
-      <div class="section-header">
-        <h2>¿Cuándo puedes venir?</h2>
-        <p>Selecciona un día disponible para ir directamente al formulario de cita.</p>
+  <section class="section section--alt" aria-labelledby="days-title">
+    <div class="container td">
+      <div>
+        <h2 id="days-title" class="sub-title">¿Qué día te viene bien?</h2>
+        <p>Elige uno y en la siguiente pantalla te pedimos la hora.</p>
+        <DayGrid weeks={weeks} href="/cita-previa" />
       </div>
-      <div class="disp-layout">
-
-        <!-- Calendario -->
-        <div class="calendar-panel">
-          <CalendarioCitas client:only="react" />
-          <div class="cal-legend">
-            <span class="leg"><span class="dot dot--open"></span>Disponible</span>
-            <span class="leg"><span class="dot dot--today"></span>Hoy</span>
-            <span class="leg"><span class="dot dot--closed"></span>Cerrado</span>
-          </div>
-        </div>
-
-        <!-- Horario + CTA -->
-        <div class="horario-panel">
-          <h3>Horario del taller</h3>
-          <ul class="horario-list">
-            {horarioSemanal.map(h => (
-              <li class={`horario-item${h.abierto ? '' : ' h-cerrado'}`}>
-                <span class="h-dia">{h.dia}</span>
-                <span class="h-horas">
-                  {h.abierto
-                    ? h.horas.map(t => <span class="h-slot">{t}</span>)
-                    : <span class="h-slot-cerrado">Cerrado</span>
-                  }
-                </span>
-              </li>
-            ))}
-          </ul>
-          <a href="/cita-previa" class="btn-agendar">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-            Agendar cita
-          </a>
-        </div>
-
+      <div class="card">
+        <h3>Horario</h3>
+        <p class="td__sched">{SITE.schedule.map((s) => <span>{s.days}<b>{s.hours}</b></span>)}</p>
+        <p>{SITE.address.street} · {SITE.address.postalCode} {SITE.address.city}</p>
+        <a class="btn btn--dark btn--block" href="/cita-previa" data-track="book_workshop" data-track-location="workshop_schedule">Pedir cita</a>
       </div>
     </div>
   </section>
-
 </MainLayout>
 
-
 <style>
-/* ── HERO ── */
-.taller-hero {
-  background-size: cover;
-  background-position: center;
+.th { background: var(--graphite); color: #fff; }
+.th__in { display: grid; grid-template-columns: 1fr 1.1fr; gap: 3rem; align-items: center; padding-top: 1.1rem; padding-bottom: 2.5rem; }
+.th :global(.breadcrumbs ol), .th :global(.breadcrumbs [aria-current]), .th :global(.breadcrumbs a:hover) { color: var(--text-inv-2); }
+.th .page-title { margin-top: 1.5rem; font-size: clamp(2.6rem, 5vw, 4.2rem); }
+.th p { color: var(--text-inv-2); font-size: 1.08rem; line-height: 1.6; margin: 1rem 0 1.6rem; }
+.th__cta { display: flex; flex-wrap: wrap; gap: .75rem; }
+.th :global(img) { display: block; width: 100%; height: 380px; object-fit: cover; border-radius: var(--radius); }
+.ts { list-style: none; margin: 1.5rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+.ts a { display: grid; justify-items: start; align-content: start; height: 100%; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 1.4rem; }
+.ts a:hover { border-color: var(--ink); }
+.ts :global(svg) { color: var(--brand); }
+.ts b { font-size: 1.08rem; margin-top: .8rem; }
+.ts p { color: var(--text-2); line-height: 1.55; font-size: .94rem; margin: .35rem 0 1rem; }
+.ts .link-arrow { align-self: end; }
+.ts .link-arrow :global(svg) { color: inherit; }
+.td { display: grid; grid-template-columns: 1.5fr 1fr; gap: 3rem; align-items: center; }
+.td > div > p { color: var(--text-2); margin: .8rem 0 1.25rem; line-height: 1.6; }
+.td h3 { font-family: var(--font-body); font-size: 1.05rem; margin: 0; }
+.td__sched span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; line-height: 1.9; }
+.td__sched b { color: var(--text); font-weight: 600; }
+@media (max-width: 900px) {
+  .th__in, .td { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+  .th :global(img) { height: 220px; }
+  .th__cta .btn { flex: 1; }
+  .ts { grid-template-columns: 1fr 1fr; gap: .7rem; }
+  .ts a { padding: 1.1rem 1rem; }
 }
-
-.hero-overlay {
-  background: linear-gradient(135deg, rgba(20,44,87,0.90) 0%, rgba(31,63,122,0.70) 100%);
-  display: flex;
-  align-items: center;
-  min-height: 62vh;
-  width: 100%;
-}
-
-.hero-content {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1rem;
-  max-width: 560px;
-  padding: 4rem 0;
-}
-
-.hero-badge {
-  display: inline-block;
-  background: rgba(255,255,255,0.13);
-  border: 1px solid rgba(255,255,255,0.28);
-  color: white;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 0.35rem 0.9rem;
-  border-radius: 100px;
-  backdrop-filter: blur(4px);
-}
-
-.hero-content h1 {
-  color: white;
-  font-size: clamp(2.4rem, 5vw, 3.8rem);
-  font-weight: 800;
-  line-height: 1.1;
-  margin: 0;
-}
-
-.hero-sub {
-  color: rgba(255,255,255,0.82);
-  font-size: 1.1rem;
-  margin: 0;
-}
-
-.hero-btn {
-  margin-top: 0.5rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  background: var(--color-secondary);
-  color: white;
-  font-weight: 700;
-  font-size: 1rem;
-  padding: 0.85rem 2rem;
-  border-radius: 8px;
-  text-decoration: none;
-  transition: filter 0.2s, transform 0.15s;
-}
-
-.hero-btn:hover {
-  filter: brightness(1.1);
-  transform: translateY(-2px);
-}
-
-/* ── SECTION UTILS ── */
-.bg-white { background: #ffffff; }
-.bg-light  { background: #f8fafc; }
-
-.section-header {
-  text-align: center;
-  margin-bottom: 3rem;
-}
-
-.section-header h2 {
-  font-size: clamp(1.6rem, 3vw, 2.2rem);
-  font-weight: 800;
-  color: var(--color-primary);
-  margin-bottom: 0.5rem;
-}
-
-.section-header p {
-  color: var(--color-muted);
-  font-size: 1rem;
-}
-
-/* ── SERVICIOS ── */
-.servicios-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 1.5rem;
-}
-
-.servicio-card {
-  background: #f8fafc;
-  border: 1px solid #e5e7eb;
-  border-radius: 14px;
-  padding: 2rem 1.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  transition: box-shadow 0.25s, transform 0.25s;
-}
-
-.servicio-card:hover {
-  box-shadow: 0 8px 28px rgba(0,0,0,0.09);
-  transform: translateY(-4px);
-}
-
-.servicio-icon {
-  width: 48px;
-  height: 48px;
-  background: var(--color-primary);
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  padding: 11px;
-  flex-shrink: 0;
-}
-
-.servicio-icon svg {
-  width: 100%;
-  height: 100%;
-}
-
-.servicio-card h3 {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--color-primary);
-  margin: 0;
-}
-
-.servicio-card p {
-  font-size: 0.9rem;
-  color: var(--color-muted);
-  line-height: 1.6;
-  margin: 0;
-}
-
-/* ── DISPONIBILIDAD ── */
-.disp-layout {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2rem;
-  align-items: center;
-}
-
-/* ── CALENDAR PANEL ── */
-.calendar-panel {
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 16px;
-  padding: 1.5rem 1.75rem 1.25rem;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
-}
-
-/* ── REACT-DAY-PICKER OVERRIDES ── */
-:global(.rdp) {
-  --rdp-cell-size: 42px;
-  --rdp-accent-color: var(--color-primary);
-  --rdp-background-color: #e8edf6;
-  margin: 0;
-  width: 100%;
-}
-
-:global(.rdp-months) {
-  justify-content: center;
-  width: 100%;
-}
-
-:global(.rdp-month) {
-  width: 100%;
-}
-
-:global(.rdp-table) {
-  width: 100%;
-  max-width: 100%;
-  border-collapse: separate;
-  border-spacing: 4px;
-}
-
-:global(.rdp-caption) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 1rem;
-}
-
-:global(.rdp-caption_label) {
-  font-family: Poppins, sans-serif;
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--color-primary);
-  text-transform: capitalize;
-}
-
-:global(.rdp-nav) {
-  display: flex;
-  gap: 4px;
-}
-
-:global(.rdp-nav_button) {
-  width: 32px;
-  height: 32px;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  color: var(--color-primary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.15s, border-color 0.15s;
-}
-
-:global(.rdp-nav_button:hover) {
-  background: #f0f4ff;
-  border-color: var(--color-primary);
-}
-
-:global(.rdp-head_cell) {
-  font-family: Inter, sans-serif;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #94a3b8;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding-bottom: 6px;
-  text-align: center;
-}
-
-:global(.rdp-cell) {
-  padding: 0;
-  text-align: center;
-}
-
-:global(.rdp-day) {
-  width: var(--rdp-cell-size);
-  height: var(--rdp-cell-size);
-  border-radius: 10px;
-  font-family: Inter, sans-serif;
-  font-size: 0.88rem;
-  font-weight: 600;
-  border: none;
-  transition: transform 0.12s, box-shadow 0.12s;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Disponible (L–V, hoy en adelante) */
-:global(.day-disponible) {
-  background: var(--color-primary) !important;
-  color: #fff !important;
-  cursor: pointer;
-}
-
-:global(.day-disponible:hover) {
-  background: var(--color-primary-dark) !important;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(31,63,122,0.35);
-}
-
-/* Cerrado (fines de semana) */
-:global(.day-cerrado) {
-  background: #fee2e2 !important;
-  color: #dc2626 !important;
-  cursor: default;
-}
-
-/* Hoy */
-:global(.rdp-day_today:not(.rdp-day_outside)) {
-  background: var(--color-secondary) !important;
-  color: #fff !important;
-  font-weight: 700;
-  box-shadow: 0 3px 10px rgba(220,38,38,0.3);
-}
-
-/* Pasados */
-:global(.rdp-day_disabled:not(.day-cerrado)) {
-  color: #d1d5db !important;
-  background: transparent !important;
-  opacity: 1;
-}
-
-/* Leyenda */
-.cal-legend {
-  display: flex;
-  gap: 1rem;
-  margin-top: 1.25rem;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.leg {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.78rem;
-  color: var(--color-muted);
-}
-
-.dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.dot--open   { background: var(--color-primary); }
-.dot--today  { background: var(--color-secondary); }
-.dot--closed { background: #dc2626; }
-
-/* ── HORARIO PANEL ── */
-.horario-panel {
-  background: var(--color-primary);
-  border-radius: 16px;
-  padding: 2rem 1.75rem;
-  color: white;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-}
-
-.horario-panel h3 {
-  font-size: 1.2rem;
-  font-weight: 700;
-  color: white;
-  margin: 0;
-}
-
-.horario-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.horario-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 0.7rem 0;
-  border-bottom: 1px solid rgba(255,255,255,0.1);
-}
-
-.horario-item:last-child {
-  border-bottom: none;
-}
-
-.h-dia {
-  font-weight: 600;
-  font-size: 0.9rem;
-  color: rgba(255,255,255,0.92);
-  min-width: 90px;
-  padding-top: 2px;
-}
-
-.h-horas {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
-
-.h-slot {
-  font-size: 0.82rem;
-  color: rgba(255,255,255,0.72);
-}
-
-.h-cerrado .h-dia {
-  color: rgba(255,255,255,0.38);
-}
-
-.h-slot-cerrado {
-  font-size: 0.82rem;
-  color: rgba(255,255,255,0.35);
-}
-
-.btn-agendar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  background: var(--color-secondary);
-  color: white;
-  font-weight: 700;
-  font-size: 1rem;
-  padding: 0.9rem 1.5rem;
-  border-radius: 10px;
-  text-decoration: none;
-  transition: filter 0.2s, transform 0.15s;
-}
-
-.btn-agendar:hover {
-  filter: brightness(1.1);
-  transform: translateY(-2px);
-}
-
-/* ── RESPONSIVE ── */
-@media (max-width: 768px) {
-  .disp-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .hero-content {
-    padding: 3rem 0;
-  }
-
-  .hero-content h1 {
-    font-size: 2.2rem;
-  }
-}
+@media (max-width: 480px) { .ts { grid-template-columns: 1fr; } }
 </style>

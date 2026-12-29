@@ -13,11 +13,8 @@ import { POST as suscripcion } from '@/pages/api/subscribe';
 async function llamar(ruta: APIRoute, ip: string, veces = 1): Promise<number[]> {
   const estados: number[] = [];
   for (let i = 0; i < veces; i++) {
-    const request = new Request('http://localhost/api', {
-      method: 'POST',
-      headers: { 'x-forwarded-for': ip, 'content-type': 'application/json' },
-      body: '{}',
-    });
+    const headers = new Map([['x-forwarded-for', ip], ['origin', 'http://localhost']]);
+    const request = { url: 'http://localhost/api', headers: { get: (k: string) => headers.get(k) ?? null }, text: async () => '{}', json: async () => ({}) };
     estados.push(((await ruta({ request } as unknown as APIContext)) as Response).status);
   }
   return estados;
@@ -37,7 +34,7 @@ describe('límite de peticiones de los formularios', () => {
 
   it.each([
     ['chat', chat, 20, '10.0.1.1'],
-    ['contacto', contacto, 3, '10.0.1.2'],
+    ['contacto', contacto, 6, '10.0.1.2'],
     ['cita', cita, 5, '10.0.1.3'],
     ['suscripción', suscripcion, 3, '10.0.1.4'],
   ] as const)('%s conserva su propio límite', async (_nombre, ruta, max, ip) => {

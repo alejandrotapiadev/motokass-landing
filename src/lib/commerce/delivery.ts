@@ -66,7 +66,7 @@ export function subBusinessDays(day: Day, n: number): Day {
   return d;
 }
 
-const toMinutes = (hhmm: string) => {
+export const toMinutes = (hhmm: string): number => {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;
 };

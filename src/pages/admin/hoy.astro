@@ -3,7 +3,7 @@
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import OrdersTable from "../../components/admin/OrdersTable.astro";
 import Icon from "../../components/ui/Icon.astro";
-import { listAppointments, SERVICE_LABEL } from "../../lib/admin/appointments";
+import { listAppointments, serviceLabel } from "../../lib/admin/appointments";
 import { dayTitle, plural } from "../../lib/admin/format";
 import { hasDatabase, openPanel, orNull } from "../../lib/admin/panel";
 import { cutoffText, todayTasks } from "../../lib/admin/today";
@@ -63,7 +63,7 @@ const sales = d && ([["Hoy", d.sales_today], ["Últimos 7 días", d.sales_7d], [
         <h2>Próximas citas <small><a class="link" href="/admin/citas">Ver todas</a></small></h2>
         {citas?.appointments.length ? (
           <ul class="ad-log">
-            {citas.appointments.map((c) => <li><time datetime={`${c.fecha}T${c.hora}`}>{c.fecha === today ? "Hoy" : dayTitle(c.fecha).split(" de ")[0]} {c.hora.slice(0, 5)}</time><span><b>{c.nombre}</b><br />{[SERVICE_LABEL[c.motivo] ?? c.motivo, c.vehiculo].filter(Boolean).join(" · ")}{c.estado === "pendiente" && <> · <b class="is-warn">sin confirmar</b></>}</span></li>)}
+            {citas.appointments.map((c) => <li><time datetime={`${c.fecha}T${c.hora}`}>{c.fecha === today ? "Hoy" : dayTitle(c.fecha).split(" de ")[0]} {c.hora.slice(0, 5)}</time><span><b>{c.nombre}</b><br />{[serviceLabel(c.motivo), c.vehiculo].filter(Boolean).join(" · ")}{c.estado === "pendiente" && <> · <b class="is-warn">sin confirmar</b></>}</span></li>)}
           </ul>
         ) : <p class="is-muted">No hay citas próximas.</p>}
       </section>

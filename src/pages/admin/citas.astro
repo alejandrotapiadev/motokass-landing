@@ -3,10 +3,12 @@
 import AdminLayout from "../../layouts/AdminLayout.astro";
 import Pager from "../../components/admin/Pager.astro";
 import Icon from "../../components/ui/Icon.astro";
-import { APPOINTMENT_STATES, APPOINTMENT_TABS, listAppointments, SERVICE_LABEL, setAppointmentState, type Appointment, type AppointmentState, type AppointmentTab } from "../../lib/admin/appointments";
+import { APPOINTMENT_STATES, APPOINTMENT_TABS, listAppointments, serviceLabel, setAppointmentState, type Appointment, type AppointmentState, type AppointmentTab } from "../../lib/admin/appointments";
 import { dayTitle, whatsappPhone } from "../../lib/admin/format";
 import { hasDatabase, isUuid, openPanel, orNull, pageNumber, runAction } from "../../lib/admin/panel";
 import { longDay, madridClock } from "../../lib/commerce/delivery";
+import { sendWithResend } from "../../lib/commerce/server";
+import { appointmentConfirmed } from "../../lib/email/form-emails";
 
 const panel = openPanel(Astro);
 if (panel instanceof Response) return panel;
@@ -15,8 +17,16 @@ if (Astro.request.method === "POST") {
   return runAction(Astro, async (form) => {
     const id = form.get("id")?.toString(), state = form.get("estado")?.toString() ?? "";
     if (!isUuid(id) || !(state in APPOINTMENT_STATES)) return { ok: false, text: "Acción no válida." };
-    await setAppointmentState(id, state as AppointmentState);
-    return { ok: true, text: state === "completada" ? "Cita marcada como hecha." : `Cita ${APPOINTMENT_STATES[state as AppointmentState].toLowerCase()}. Acuérdate de decírselo al cliente.` };
+    const cita = await setAppointmentState(id, state as AppointmentState);
+    if (!cita) return { ok: false, text: "Esa cita ya no existe." };
+    if (state === "completada") return { ok: true, text: "Cita marcada como hecha." };
+    if (state === "cancelada") return { ok: true, text: "Cita cancelada. Llama o escribe al cliente para decírselo." };
+    try {
+      await sendWithResend({ to: cita.email, ...appointmentConfirmed(cita) });
+      return { ok: true, text: `Cita confirmada. Le hemos mandado un email a ${cita.nombre}.` };
+    } catch {
+      return { ok: false, text: "La cita está confirmada, pero el email no ha salido: llama o escribe al cliente." };
+    }
   });
 }
 
@@ -51,7 +61,7 @@ const message = (c: Appointment) => encodeURIComponent(`Hola, ${c.nombre.split("
                 <time datetime={`${c.fecha}T${c.hora}`}>{c.hora.slice(0, 5)}</time>
                 <div>
                   <b>{c.nombre}</b> <span class={`pill pill--${TONE[c.estado]}`}>{APPOINTMENT_STATES[c.estado]}</span>
-                  <p>{SERVICE_LABEL[c.motivo] ?? c.motivo} · {c.vehiculo}</p>
+                  <p>{serviceLabel(c.motivo)} · {c.vehiculo}</p>
                   {c.resumen && <p class="is-muted">«{c.resumen}»</p>}
                   <p class="contact">
                     {c.telefono && <a class="link" href={`tel:${c.telefono}`}>{c.telefono}</a>}
@@ -74,7 +84,7 @@ const message = (c: Appointment) => encodeURIComponent(`Hola, ${c.nombre.split("
     )) : <p class="ad-empty"><b>{list ? "No hay citas aquí" : "No se pueden leer las citas"}</b>{list ? "Las que pidan desde la web aparecen solas." : "Comprueba la conexión con la base de datos."}</p>}
     {list && <Pager total={list.total} size={SIZE} />}
   </section>
-  <p class="ad-hint">Cambiar el estado no manda ningún aviso: llama o escribe al cliente.</p>
+  <p class="ad-hint">Al confirmar, el cliente recibe un email con el día y la hora. Si cancelas, avísale tú.</p>
 </AdminLayout>
 
 <style>

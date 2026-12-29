@@ -26,7 +26,8 @@ export type AnalyticsEvent =
   | "click_whatsapp"
   | "click_call"
   | "book_test_ride"
-  | "book_workshop";
+  | "book_workshop"
+  | "contact_form";
 
 export type AnalyticsParams = Record<string, string | number | boolean | null | undefined | unknown[]>;
 

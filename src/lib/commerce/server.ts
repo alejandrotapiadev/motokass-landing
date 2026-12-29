@@ -17,6 +17,7 @@ import type { WebhookDeps } from "./stripe-webhook";
 
 import { getRpc } from "../db";
 
+export { json, readJson } from "../http";
 export { isSameOrigin } from "../origin";
 export { isOnlineCheckoutReady } from "./readiness";
 
@@ -70,6 +71,8 @@ export const sendWithResend: EmailSender = async (msg) => {
 
 /** Buzón de la tienda que recibe pedidos, cambios y desistimientos. */
 export const storeEmail = (): string => env.STORE_ORDERS_EMAIL || env.TALLER_EMAIL || env.RESEND_FROM!;
+/** Buzón de las consultas y las citas de taller. */
+export const inboxEmail = (): string => env.TALLER_EMAIL || env.RESEND_FROM!;
 
 /** Enlaces de los emails: llevan al cliente a su pedido sin contraseña. */
 export function emailLinks(siteUrl: string): EmailLinks {
@@ -124,18 +127,5 @@ export function getSiteUrl(request: Request): string {
 
 /* ─────────────── Utilidades HTTP ─────────────── */
 
-export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers },
-  });
-}
-
 /** Vercel Cron manda `Authorization: Bearer <CRON_SECRET>`. */
 export const isCron = (request: Request): boolean => Boolean(env.CRON_SECRET) && request.headers.get("authorization") === `Bearer ${env.CRON_SECRET}`;
-
-export async function readJson(request: Request, maxBytes = 32_000): Promise<unknown> {
-  const text = await request.text();
-  if (text.length > maxBytes) throw new Error("payload_too_large");
-  return JSON.parse(text);
-}

@@ -1,0 +1,38 @@
+---
+/** Alta en las novedades. Hasta que no confirma por email, no se le escribe. */
+---
+
+<section class="nl" aria-labelledby="nl-title">
+  <div>
+    <h2 id="nl-title" class="sub-title">¿Te avisamos de las ofertas?</h2>
+    <p>Un email cuando haya algo que merezca la pena. Te das de baja cuando quieras.</p>
+  </div>
+  <div>
+    <form id="newsletter-form">
+      <div class="nl__row">
+        <input class="input" type="email" name="email" autocomplete="email" placeholder="Tu email" aria-label="Tu email" required maxlength="254" />
+        <button type="submit" class="btn btn--dark">Avisadme</button>
+      </div>
+      <label class="check"><input type="checkbox" name="consent" required /><span>Quiero recibir novedades y ofertas de MOTOKASS. He leído la <a href="/privacidad">política de privacidad</a>.</span></label>
+      <p class="notice notice--error" data-form-error role="alert" hidden></p>
+    </form>
+    <p class="notice notice--ok" data-form-ok tabindex="-1" hidden><b>Falta un paso.</b> Te hemos mandado un email: pulsa el botón para confirmar.</p>
+  </div>
+</section>
+
+<script>
+  import { sendForm } from "../../lib/send-form";
+  sendForm(document.getElementById("newsletter-form") as HTMLFormElement, "/api/subscribe");
+</script>
+
+<style>
+.nl { display: grid; grid-template-columns: 1fr 1.2fr; gap: 2.5rem; align-items: center; background: var(--paper-2); border-radius: var(--radius-lg); padding: 2rem 2.25rem; }
+.nl p { margin: .5rem 0 0; color: var(--text-2); line-height: 1.55; }
+.nl__row { display: grid; grid-template-columns: 1fr auto; gap: .6rem; margin-bottom: .85rem; }
+.nl .notice { margin-top: .85rem; }
+.nl .notice--error { color: #8E1B15; }
+.nl .notice--ok { color: #13643A; margin: 0; }
+@media (max-width: 760px) {
+  .nl { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding: 1.4rem 1.2rem; }
+}
+</style>

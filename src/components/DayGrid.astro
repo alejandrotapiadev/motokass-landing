@@ -1,0 +1,50 @@
+---
+/** Semanas de lunes a viernes con los días que se pueden pedir. En un formulario son opciones; en /taller, enlaces. */
+import type { BookableDay } from "../lib/appointments";
+import { longDay } from "../lib/commerce/delivery";
+
+interface Props {
+  weeks: BookableDay[][];
+  /** Día ya elegido (formulario). */
+  selected?: string;
+  /** Con dirección, cada día es un enlace a `href?fecha=…`. */
+  href?: string;
+}
+const { weeks, selected = "", href } = Astro.props;
+const month = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("es-ES", { month: "short" }).replace(".", "");
+---
+
+{weeks.map((week) => (
+  <div class="dg">
+    {week.map(({ day, hours, holiday }) => {
+      const free = hours.length > 0;
+      const title = holiday ? "Festivo en Ávila" : undefined;
+      const face = <Fragment><b>{Number(day.slice(8))}</b><small>{month(day)}</small></Fragment>;
+      if (!href) {
+        return (
+          <label title={title}>
+            <input type="radio" name="fecha" value={day} data-hours={hours.join(" ")} checked={free && day === selected} disabled={!free} required aria-label={longDay(day)} />
+            <span>{face}</span>
+          </label>
+        );
+      }
+      return free ? <a href={`${href}?fecha=${day}`} aria-label={`Pedir cita el ${longDay(day)}`}><span>{face}</span></a> : <i title={title} aria-hidden="true"><span>{face}</span></i>;
+    })}
+  </div>
+))}
+
+<style>
+.dg { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; margin-bottom: .5rem; }
+.dg > * { position: relative; font-style: normal; }
+.dg input { position: absolute; opacity: 0; pointer-events: none; }
+.dg span { display: grid; place-items: center; align-content: center; min-height: 58px; border: 1.5px solid var(--line); border-radius: var(--radius); line-height: 1.1; background: #fff; }
+.dg b { font-size: 1.15rem; }
+.dg small { color: var(--text-2); font-size: .74rem; }
+.dg label, .dg a { cursor: pointer; }
+.dg label:hover span, .dg a:hover span { border-color: var(--ink); }
+.dg :checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+.dg :checked + span small { color: #fff; }
+.dg :focus-visible + span { box-shadow: 0 0 0 3px rgba(31, 63, 122, .35); }
+.dg i span, .dg :disabled + span { background: var(--paper-2); border-color: var(--paper-2); color: #9A9CA3; text-decoration: line-through; }
+.dg i small, .dg :disabled + span small { color: inherit; }
+</style>
