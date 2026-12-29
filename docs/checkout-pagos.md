@@ -6,23 +6,24 @@ cada momento qué falta para encenderlo.
 
 ## Qué falta para abrir
 
-Lo que no es código, en este orden:
+La base de datos ya está al día: el 29 de diciembre de 2026 se aplicaron las tres últimas
+migraciones (`20261228`, `20261229` y `20261230`). **No repitas ninguna:** la de posventa amplía
+funciones de la de venta online y volverían a la versión vieja. Por lo mismo, no uses
+`supabase db push --include-all`: en el historial de Supabase faltan tres de las antiguas y las
+ejecutaría otra vez.
 
-1. **Base de datos.** Aplicar en Supabase las migraciones pendientes, por orden de fecha:
-   `20261228_catalogo_2027.sql`, `20261229_posventa_2027.sql` y `20261230_segunda_etapa.sql`.
-   Se pega cada archivo entero en el SQL Editor. Se pueden aplicar antes de publicar: la web
-   actual sigue funcionando con ellas. Las anteriores ya están puestas; no las repitas, porque
-   la de posventa amplía funciones de la de venta online y volverían a la versión vieja.
-2. **Datos legales.** Nombre completo del titular (`SITE.legalName` en `src/lib/site.ts`) y
+Lo demás no es código, y va en este orden:
+
+1. **Datos legales.** Nombre completo del titular (`SITE.legalName` en `src/lib/site.ts`) y
    régimen de IVA (`invoices.vatRegime`, lo dice la gestoría). Sin los dos no se emiten
    facturas; al completarlos, cada compra lleva la suya y las que falten se hacen con un
    botón en `/admin/facturas`.
-3. **Revisión legal** de `/condiciones-venta`, `/privacidad` y `/aviso-legal`. Después,
+2. **Revisión legal** de `/condiciones-venta`, `/privacidad` y `/aviso-legal`. Después,
    `legalTermsReviewed: true`. Si el texto cambia, cambia también `termsVersion`: cada pedido
    guarda la versión que aceptó el cliente.
-4. **Stripe**: cuenta verificada, Bizum activado y las variables de entorno de abajo.
-5. **Productos**: 30 o más publicados, con sus tablas de tallas (`/admin/ajustes/tallas`).
-6. **El interruptor**, lo último: `onlinePaymentEnabled: true`. Después, una compra real
+3. **Stripe**: cuenta verificada, Bizum activado y las variables de entorno de abajo.
+4. **Productos**: 30 o más publicados, con sus tablas de tallas (`/admin/ajustes/tallas`).
+5. **El interruptor**, lo último: `onlinePaymentEnabled: true`. Después, una compra real
    pequeña y su devolución.
 
 Todo lo comercial (envío, plazos, devoluciones, hora límite) está en
