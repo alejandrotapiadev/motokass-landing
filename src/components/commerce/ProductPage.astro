@@ -1,0 +1,191 @@
+---
+/** Página de un producto. La usan la tienda y la vista previa del panel. */
+import MainLayout from "../../layouts/MainLayout.astro";
+import Breadcrumbs from "../ui/Breadcrumbs.astro";
+import Icon from "../ui/Icon.astro";
+import ProductDetail from "./ProductDetail";
+import BackToListing from "./BackToListing";
+import ProductGrid from "./ProductGrid";
+import ProductReviews from "./ProductReviews.astro";
+import SpecList from "./SpecList.astro";
+import { SPARES_CATEGORY, categoryUrl, type EquipmentCategory } from "../../lib/catalog/equipment-categories";
+import { getComplements } from "../../lib/catalog/equipment";
+import { toListItem } from "../../lib/catalog/equipment-mapper";
+import { getProductReviews } from "../../lib/catalog/equipment-reviews";
+import { getSizeGuides } from "../../lib/catalog/size-guides-repo";
+import { findGuide } from "../../lib/catalog/size-guides";
+import { getMotorcycleBySlug } from "../../lib/catalog/motorcycles";
+import { productSchema } from "../../lib/catalog/product-schema";
+import type { EquipmentProduct } from "../../lib/catalog/types";
+import { EQUIPMENT_USES, productUses, useUrl } from "../../lib/catalog/equipment-uses";
+import { absoluteUrl, whatsappUrl } from "../../lib/site";
+
+interface Props {
+  product: EquipmentProduct;
+  category: EquipmentCategory;
+  /** Vista previa del panel: se ve igual, pero no se puede comprar ni sale en Google. */
+  preview?: boolean;
+}
+
+const { product, category, preview = false } = Astro.props;
+const spare = category.slug === SPARES_CATEGORY;
+const [complements, reviews, guides] = await Promise.all([getComplements(product, 4), getProductReviews(product), getSizeGuides()]);
+const guide = findGuide(guides, product);
+const hasReviews = reviews.length > 0 || (product.rating != null && product.reviewCount > 0);
+
+/** «Peso: 1.350 g» va a la tabla; lo que no lleva dos puntos, a la lista. */
+const split = (f: string) => {
+  const i = f.indexOf(":");
+  return i > 0 && i < 40 && f.slice(i + 1).trim() ? { label: f.slice(0, i).trim(), value: f.slice(i + 1).trim() } : null;
+};
+const SEASON = { verano: "Verano", invierno: "Invierno", entretiempo: "Entretiempo", "todo-el-ano": "Todo el año" } as const;
+const GENDER = { hombre: "Hombre", mujer: "Mujer", unisex: "Unisex", infantil: "Infantil" } as const;
+const has = (label: string) => product.features.some((f) => split(f)?.label.toLowerCase() === label.toLowerCase());
+const uses = productUses(product).map((u) => EQUIPMENT_USES.find((x) => x.slug === u)!);
+const models = product.compatibleModels.map(getMotorcycleBySlug).filter((m) => m !== undefined);
+const specs = [
+  ...(!has("Uso") && uses.length ? [{ label: "Uso", value: uses.map((u) => u.name).join(", ") }] : []),
+  ...product.features.map(split).filter((x) => x !== null),
+  ...(product.materials.length ? [{ label: "Materiales", value: product.materials.join(", ") }] : []),
+  ...(product.technology.length ? [{ label: "Tecnología", value: product.technology.join(", ") }] : []),
+  ...(product.season ? [{ label: "Temporada", value: SEASON[product.season] }] : []),
+  ...(product.gender ? [{ label: "Para", value: GENDER[product.gender] }] : []),
+  ...(product.colors.length ? [{ label: product.colors.length > 1 ? "Colores" : "Color", value: product.colors.map((c) => c.name).join(", ") }] : []),
+  ...(product.model ? [{ label: "Modelo", value: product.model }] : []),
+  ...(product.sku ? [{ label: "Referencia", value: product.sku }] : []),
+];
+const bullets = product.features.filter((f) => !split(f));
+
+const s = product.safety;
+const safety = [
+  ...(product.homologation ? [{ label: "Homologación", value: product.homologation }] : []),
+  ...(s.manufacturerName ? [{ label: "Fabricante", value: [s.manufacturerName, s.manufacturerAddress, s.manufacturerContact].filter(Boolean).join(" · ") }] : []),
+  ...(s.euResponsible ? [{ label: "Responsable en la UE", value: s.euResponsible }] : []),
+  ...(s.warnings ? [{ label: "Advertencias", value: s.warnings }] : []),
+  ...(s.manualUrl ? [{ label: "Manual", value: "Descargar en español (PDF)", href: s.manualUrl }] : []),
+  ...(s.conformityUrl ? [{ label: "Declaración de conformidad", value: "Ver documento", href: s.conformityUrl }] : []),
+];
+
+const helpUrl = whatsappUrl(`Hola, tengo una duda sobre ${product.brand} ${product.name} (${absoluteUrl(product.url)})`);
+const helpMessage = `Hola MOTOKASS, tengo una duda sobre ${product.brand} ${product.name} (${absoluteUrl(product.url)}): `;
+const parent = spare ? { label: "Recambios", href: "/recambios" } : { label: category.name, href: categoryUrl(category.slug) };
+---
+
+<MainLayout
+  title={`${product.brand} ${product.name} | MOTOKASS`}
+  description={(product.description || `${product.name} de ${product.brand}. ${category.subtitle}`).slice(0, 155)}
+  ogImage={product.images[0] ? absoluteUrl(product.images[0]) : undefined}
+  noindex={preview || product.isMock === true}
+>
+  <Fragment slot="head">
+    <meta name="mk-help" content={helpMessage} />
+    {!preview && <script type="application/ld+json" is:inline set:html={JSON.stringify(productSchema(product, category.name, reviews)).replace(/</g, "\\u003c")} />}
+  </Fragment>
+
+  {preview && <p class="preview" data-preview><Icon name="eye" size={18} /> <span><b>Vista previa.</b> Solo la ves tú: así quedará en la tienda.</span></p>}
+  <div class="container pdp">
+    <div class="pdp__top">
+      <BackToListing client:load fallbackHref={parent.href} fallbackLabel={parent.label} />
+      <Breadcrumbs items={[{ label: "Inicio", href: "/" }, ...(spare ? [] : [{ label: "Equipamiento", href: "/equipamiento" }]), parent, { label: product.name }]} />
+    </div>
+    {product.isMock && <p class="dev-mock-banner">Producto de demostración: no es real</p>}
+
+    <ProductDetail client:load product={product} guide={guide} helpUrl={helpUrl} initialSize={Astro.url.searchParams.get("talla")} initialColor={Astro.url.searchParams.get("color")} now={Date.now()} />
+
+    <div class="info">
+      <div>
+        {product.description && (
+          <section>
+            <h2 class="sub-title">{spare ? "Qué incluye" : `Para qué ${category.thisOne.startsWith("est") && category.thisOne.split(" ")[0].endsWith("s") ? "son" : "es"} ${category.thisOne}`}</h2>
+            {product.description.split(/\n+/).map((t) => <p>{t}</p>)}
+          </section>
+        )}
+        {(specs.length > 0 || bullets.length > 0) && (
+          <section>
+            <h2 class="sub-title">Características</h2>
+            {bullets.length > 0 && <ul class="ticks">{bullets.map((b) => <li>{b}</li>)}</ul>}
+            <SpecList rows={specs} />
+          </section>
+        )}
+        {models.length > 0 && (
+          <section>
+            <h2 class="sub-title">Le vale a</h2>
+            <ul class="ticks">{models.map((m) => <li><a class="link" href={m.url}>{m.name}</a></li>)}</ul>
+          </section>
+        )}
+        {hasReviews && safety.length > 0 && <section><h2 class="sub-title">Homologación y seguridad</h2><SpecList rows={safety} /></section>}
+        {product.faq.length > 0 && (
+          <section>
+            <h2 class="sub-title">Preguntas</h2>
+            {product.faq.map((f) => <details class="faq"><summary>{f.q}</summary><p>{f.a}</p></details>)}
+          </section>
+        )}
+      </div>
+      <aside>
+        {hasReviews && <ProductReviews product={product} reviews={reviews} />}
+        {!hasReviews && safety.length > 0 && <section><h2 class="sub-title">Homologación y seguridad</h2><SpecList rows={safety} /></section>}
+        <section class="warranty card card--soft">
+          <Icon name="shield" size={26} strokeWidth={1.5} />
+          <div><b>3 años de garantía</b><span>Si sale con un defecto, lo reparamos o lo cambiamos sin coste. <a class="link" href="/condiciones-venta#garantia">Cómo funciona</a></span></div>
+        </section>
+        {uses.length > 0 && !spare && (
+          <p class="info__uses">Más de {uses.map((u, i) => <>{i > 0 && " y de "}<a class="link" href={useUrl(u.slug)}>{u.name.toLowerCase()}</a></>)}</p>
+        )}
+      </aside>
+    </div>
+  </div>
+
+  {complements.length > 0 && (
+    <section class="section section--alt" aria-labelledby="complete-title">
+      <div class="container">
+        <div class="section-head"><h2 id="complete-title">Completa el equipo</h2></div>
+        <ProductGrid products={complements.map(toListItem)} />
+      </div>
+    </section>
+  )}
+</MainLayout>
+
+<script>
+  // En la vista previa no se compra: el producto puede no estar publicado
+  if (document.querySelector("[data-preview]")) {
+    document.addEventListener("click", (e) => {
+      if (!(e.target as Element).closest(".pd__cta, .pd__sticky")) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+  }
+</script>
+
+<style>
+.preview { display: flex; gap: .6rem; justify-content: center; align-items: center; margin: 0; padding: .7rem 1rem; background: #E6EDFA; color: #1F3F7A; font-size: .9rem; line-height: 1.4; }
+.preview svg { flex: none; }
+.pdp { padding-top: 1.1rem; }
+.pdp__top { display: flex; align-items: center; gap: .4rem 1rem; margin-bottom: 1.25rem; }
+.pdp__top :global(.pd-back) { flex: none; display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; font-weight: 700; padding: .4rem 1rem .4rem 0; border-right: 1px solid var(--line); }
+.pdp__top :global(.pd-back:hover) { text-decoration: underline; text-underline-offset: 3px; }
+.pdp .dev-mock-banner { margin: 0 0 1.25rem; }
+.info { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: 3.25rem; padding: 3.5rem 0 4rem; }
+.info > * > section { padding-bottom: 1.75rem; }
+.info > * > section + section:not(.warranty) { border-top: 1px solid var(--line); padding-top: 1.75rem; }
+.info p { color: var(--text-2); line-height: 1.7; margin: .8rem 0 0; }
+.ticks { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; font-size: .95rem; }
+.ticks li { padding-left: 1.5rem; position: relative; }
+.ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--ok); font-weight: 700; }
+.faq { border-bottom: 1px solid var(--line); padding: .85rem 0; }
+.faq summary { font-weight: 600; cursor: pointer; }
+.faq p { margin: .6rem 0 0; }
+.info .warranty { display: grid; grid-template-columns: 28px 1fr; gap: .9rem; padding: 1.1rem 1.25rem; margin-top: 1.5rem; }
+aside > .warranty:first-child { margin-top: 0; }
+.warranty :global(svg) { color: var(--brand); }
+.warranty b { display: block; }
+.warranty span { font-size: .88rem; color: var(--text-2); line-height: 1.5; }
+.info .info__uses { font-size: .9rem; margin-top: 1.25rem; }
+@media (max-width: 900px) {
+  .pdp { padding-top: .7rem; }
+  .pdp__top { margin-bottom: .7rem; }
+  .pdp__top :global(.breadcrumbs) { min-width: 0; }
+  .pdp__top :global(.breadcrumbs ol) { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+  .pdp__top :global(.breadcrumbs li:last-child) { overflow: hidden; text-overflow: ellipsis; }
+  .info { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; padding: 2rem 0; }
+}
+</style>

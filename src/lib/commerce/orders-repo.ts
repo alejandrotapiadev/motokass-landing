@@ -500,8 +500,9 @@ export function createOrdersRepo(rpc: RpcCaller) {
       return ((await rpc("find_customer_order", { p_number: orderNumber, p_email: email })) as string | null) ?? null;
     },
 
-    async updateAddress(orderId: string, address: ShippingAddress, phone: string | null): Promise<boolean> {
-      return Boolean(await rpc("update_order_address", { p_order_id: orderId, p_address: toDbAddress(address), p_phone: phone }));
+    /** false si ya es tarde: el cliente, hasta que se empieza a preparar; la tienda, hasta que sale. */
+    async updateAddress(orderId: string, address: ShippingAddress, phone: string | null, fromPanel = false): Promise<boolean> {
+      return Boolean(await rpc("update_order_address", { p_order_id: orderId, p_address: toDbAddress(address), p_phone: phone, ...(fromPanel && { p_from_panel: true }) }));
     },
 
     /* ── Avisos y tareas diarias ── */

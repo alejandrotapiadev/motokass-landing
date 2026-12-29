@@ -1,0 +1,67 @@
+---
+/** Qué falta para abrir la tienda, las reglas que se aplican y lo que buscan los clientes. */
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import Icon from "../../../components/ui/Icon.astro";
+import { plural, when } from "../../../lib/admin/format";
+import { openPanel } from "../../../lib/admin/panel";
+import { setupChecks } from "../../../lib/admin/setup";
+import { formatPrice } from "../../../lib/catalog/types";
+import { STORE_CONFIG as c } from "../../../lib/commerce/store-config";
+import { optionalRpc } from "../../../lib/db";
+import { SITE } from "../../../lib/site";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+const [{ dashboard: d }, misses] = await Promise.all([panel.counts(), optionalRpc<{ term: string; hits: number; last_at: string }[]>("admin_search_misses", { p_limit: 12 })]);
+const groups = await setupChecks(d);
+const missing = groups.flatMap((g) => g.checks).filter((x) => !x.ok && !x.optional).length;
+const rules: [string, string][] = [
+  ["Envío", c.shipping ? `${formatPrice(c.shipping.flatRate)} · ${c.shipping.freeFrom != null ? `gratis desde ${c.shipping.freeFrom} € · ` : ""}${c.shipping.zones} · ${c.shipping.deliveryTime}` : "No se envía"],
+  ["Sale el mismo día", `Pagado antes de las ${c.cutoff.monThu} (viernes, ${c.cutoff.fri})`],
+  ["Recogida", c.pickupInStore ? `Gratis, lista en ${plural(c.pickup.readyBusinessDays, "día laborable", "días laborables")}. Se guarda ${c.pickup.holdDays} días` : "No hay"],
+  ["Cambios y devoluciones", c.returns ? `${c.returns.days} días${c.returns.firstSizeChangeFree ? ". Primer cambio de talla gratis" : ""}${c.returns.free ? "" : `. Nuestra etiqueta cuesta ${formatPrice(c.returns.labelCost)}`}` : "Los 14 días legales"],
+  ["Pago", c.paymentMethods.join(", ")],
+  ["Opinión del cliente", c.reviewRequestDays ? `Se pide por email ${c.reviewRequestDays} días después de la entrega` : "No se pide"],
+  ["Horario", SITE.scheduleShort],
+];
+---
+
+<AdminLayout title="Ajustes" on="ajustes" panel={panel}>
+  <header class="ad-head"><h1>Ajustes</h1><div class="ad-acts"><a class="btn btn--outline btn--sm" href="/admin/ajustes/tallas"><Icon name="ruler" size={16} /> Guías de tallas</a><a class="btn btn--outline btn--sm" href="/admin/suscriptores"><Icon name="mail" size={16} /> Suscriptores</a></div></header>
+  <div class="ad-cols">
+    <section class="card">
+      <h2>Listo para abrir <span class={`pill pill--${missing ? "a" : "v"}`}>{missing ? `Faltan ${missing}` : "Todo listo"}</span></h2>
+      {groups.map((g) => (
+        <div class="group">
+          <h3>{g.title}</h3>
+          <ul class="ad-checks">
+            {g.checks.map((x) => <li class={x.ok || x.optional ? "" : "is-missing"}><Icon name={x.ok ? "check" : x.optional ? "info" : "close"} size={17} strokeWidth={2.4} /><span>{x.label}{!x.ok && x.optional && <span class="is-muted"> · opcional</span>}{!x.ok && <small>{x.todo}</small>}</span></li>)}
+          </ul>
+        </div>
+      ))}
+    </section>
+    <div>
+      <section class="card">
+        <h2>Cómo funciona la tienda</h2>
+        <dl class="rules">{rules.map(([k, v]) => <div><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <p class="ad-hint">Estos valores salen en la web, los emails y las condiciones de venta. Se cambian todos a la vez en el archivo store-config.ts.</p>
+      </section>
+      <section class="card">
+        <h2>Lo buscan y no lo tienes</h2>
+        {misses?.length ? <ul class="misses">{misses.map((m) => <li><b>{m.term}</b><span>{plural(m.hits, "vez", "veces")} · {when(m.last_at)}</span></li>)}</ul>
+          : <p class="is-muted">Aquí salen las búsquedas de la web que no dan ningún resultado.</p>}
+      </section>
+    </div>
+  </div>
+</AdminLayout>
+
+<style>
+.group + .group { border-top: 1px solid var(--line); margin-top: 1.1rem; padding-top: 1.1rem; }
+h3 { font-family: var(--font-body); font-size: .76rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); margin: 0 0 .7rem; }
+.rules { margin: 0; display: grid; gap: .75rem; font-size: .9rem; }
+.rules dt { font-weight: 700; }
+.rules dd { margin: 0; color: var(--text-2); line-height: 1.5; }
+.misses { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; font-size: .9rem; }
+.misses li { display: flex; justify-content: space-between; gap: 1rem; }
+.misses span { color: var(--text-2); white-space: nowrap; }
+</style>

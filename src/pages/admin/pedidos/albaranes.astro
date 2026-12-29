@@ -1,0 +1,127 @@
+---
+/**
+ * Albaranes para meter en la caja, uno por hoja. `?ids=` elige pedidos; sin
+ * nada, todos los que quedan por preparar. Sin precios: puede ser un regalo.
+ */
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource/barlow-condensed/latin-800.css";
+import "../../../styles/global.css";
+import { isUuid, openPanel, orNull } from "../../../lib/admin/panel";
+import { packingList } from "../../../lib/commerce/admin-orders";
+import { longDay, madridClock } from "../../../lib/commerce/delivery";
+import type { OrderRecord } from "../../../lib/commerce/orders-repo";
+import { getAftersalesRepo, getOrdersRepo } from "../../../lib/commerce/server";
+import { STORE_CONFIG } from "../../../lib/commerce/store-config";
+import { optionalRpc } from "../../../lib/db";
+import { getWhatsappNumber, SITE } from "../../../lib/site";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const ids = (Astro.url.searchParams.get("ids") ?? "").split(",").filter(isUuid).slice(0, 50);
+const orders = (await orNull(async () => {
+  const repo = await getOrdersRepo();
+  return ids.length ? (await Promise.all(ids.map((id) => repo.getOrder(id)))).filter((o): o is OrderRecord => Boolean(o)) : (await repo.listOrdersForAdmin("to_ship", 50)).orders;
+})) ?? [];
+
+/** Consejo para probarlo sin estropearlo: si vuelve, tiene que poder venderse. */
+const TIPS: Record<string, string> = {
+  cascos: "Pruébate el casco en casa y sin quitar las etiquetas. Tiene que apretar en los pómulos sin doler, y no moverse al girar la cabeza.",
+  botas: "Pruébate las botas en casa, sobre una alfombra y con los calcetines que vas a usar. No quites las etiquetas.",
+  guantes: "Pruébate los guantes sin quitar las etiquetas. Cierra el puño: no tienen que tirar entre los dedos.",
+  chaquetas: "Pruébate la chaqueta con lo que sueles llevar debajo y ponte en postura de conducir. No quites las etiquetas.",
+  pantalones: "Pruébate el pantalón y siéntate como en la moto. No quites las etiquetas.",
+};
+const DEFAULT_TIP = "Pruébatelo en casa y sin quitar las etiquetas. Así, si no te convence, lo podemos cambiar sin problema.";
+
+const sheets = await Promise.all(orders.map(async (order) => {
+  const returns = (await orNull(async () => (await getAftersalesRepo()).listByOrder(order.id))) ?? [];
+  const { lines } = packingList(order, returns);
+  const categories = await Promise.all([...new Set(lines.flatMap((l) => l.item.productId ?? []))].map(async (id) => (await optionalRpc<{ category: string }>("admin_get_product", { p_id: id }))?.category));
+  const tips = [...new Set(categories.map((c) => TIPS[c ?? ""]).filter(Boolean))].slice(0, 2);
+  return { order, lines, tips: tips.length ? tips : [DEFAULT_TIP], sized: lines.some((l) => l.size) };
+}));
+
+const whatsapp = getWhatsappNumber().replace(/^34/, "").replace(/(\d{3})(\d{2})(\d{2})(\d{2})/, "$1 $2 $3 $4");
+const { returns } = STORE_CONFIG;
+const host = SITE.url.replace(/^https:\/\/www\./, "");
+const year = (iso: string) => madridClock(new Date(iso)).day.slice(0, 4);
+---
+
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{sheets.length === 1 ? `Albarán ${sheets[0].order.orderNumber}` : `${sheets.length} albaranes`}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <p class="bar"><span>{sheets.length === 1 ? "1 albarán" : `${sheets.length} albaranes`}, uno por hoja</span><button class="btn btn--accent btn--sm" type="button" onclick="print()" disabled={!sheets.length}>Imprimir</button><a class="link" href="/admin/pedidos">Volver a pedidos</a></p>
+    {!sheets.length && <p class="none">No hay pedidos por preparar.</p>}
+    {sheets.map(({ order: o, lines, tips, sized }) => (
+      <article>
+        <header><span>MOTO<i>KASS</i></span><p>{SITE.address.street} · {SITE.address.postalCode} {SITE.address.city}<br />{SITE.phoneDisplay} · WhatsApp {whatsapp}</p></header>
+        <h1>Gracias por tu pedido, {o.customerName.trim().split(/\s+/)[0]}</h1>
+        <p>Pedido <b>{o.orderNumber}</b> · {longDay(madridClock(new Date(o.paidAt ?? o.createdAt)).day)} de {year(o.paidAt ?? o.createdAt)}{o.deliveryMethod === "pickup" && <> · <b>Recoge en la tienda</b></>}</p>
+        <table>
+          <thead><tr><th><span class="sr-only">Comprobado</span></th><th>Artículo</th><th>Talla</th><th>Uds.</th></tr></thead>
+          <tbody>{lines.map((l) => <tr><td><i class="box"></i></td><td><b>{l.item.brand} · {l.item.name}</b>{(l.item.color || l.item.sku) && <small>{[l.item.color, l.item.sku && `Ref. ${l.item.sku}`].filter(Boolean).join(" · ")}</small>}</td><td>{l.size ?? "—"}</td><td>{l.quantity}</td></tr>)}</tbody>
+        </table>
+        <div class="two">
+          <div><h2>Antes de usarlo</h2>{tips.map((t) => <p>{t}</p>)}</div>
+          <div><h2>¿Ha llegado algo mal?</h2><p>Haz una foto de la caja y del producto y mándanosla por WhatsApp. Lo arreglamos nosotros.</p></div>
+        </div>
+        {returns && (
+          <div class="change">
+            <h2>{sized ? "¿No es tu talla? Cámbiala en tres pasos" : "¿No te convence? Devuélvelo en tres pasos"}</h2>
+            <ol>
+              <li><b>Pídelo</b> en {host}, en «Mi pedido». Tienes {returns.days} días.{sized && returns.firstSizeChangeFree && " El primer cambio de talla es gratis."}</li>
+              <li><b>Mételo en esta misma caja</b>, con sus etiquetas. No pegues nada en la caja del producto.</li>
+              <li><b>Lo recogemos en tu casa</b> o lo traes a la tienda.</li>
+            </ol>
+            <p>También puedes desistir de la compra en {returns.withdrawalDays} días, sin dar motivos, en {host}/desistir.</p>
+          </div>
+        )}
+        <footer>Este albarán no es una factura. La factura te llega por email.</footer>
+      </article>
+    ))}
+  </body>
+</html>
+
+<style>
+body { background: #DEDEDA; padding: 0 1rem 3rem; }
+.bar { position: sticky; top: 0; display: flex; gap: 1rem; align-items: center; justify-content: center; flex-wrap: wrap; margin: 0 -1rem 1.5rem; padding: .7rem 1rem; background: #fff; border-bottom: 1px solid var(--line); font-size: .92rem; }
+.none { text-align: center; padding: 3rem 0; }
+article { width: 100%; max-width: 760px; min-height: 1040px; margin: 0 auto 2rem; background: #fff; padding: 48px 52px; box-shadow: 0 10px 40px rgba(0, 0, 0, .12); font-size: .95rem; line-height: 1.6; display: flex; flex-direction: column; }
+article header { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 3px solid var(--ink); padding-bottom: 16px; margin-bottom: 26px; }
+article header span { font-family: var(--font-display); font-weight: 800; font-size: 2.1rem; line-height: 1; }
+article header i { color: var(--brand); font-style: normal; }
+article header p { text-align: right; font-size: .82rem; }
+article p { margin: 0; }
+h1 { font-family: var(--font-display); font-weight: 800; text-transform: uppercase; font-size: 2.2rem; line-height: 1; margin: 0 0 6px; }
+h2 { font-family: var(--font-body); font-size: 1rem; margin: 0 0 4px; letter-spacing: 0; }
+table { width: 100%; border-collapse: collapse; margin: 26px 0; }
+th { text-align: left; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-2); padding: 8px; border-bottom: 2px solid var(--ink); }
+td { padding: 13px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td small { display: block; color: var(--text-2); }
+.box { display: block; width: 18px; height: 18px; margin-top: 3px; border: 2px solid var(--ink); border-radius: 3px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 26px; font-size: .9rem; }
+.two p + p { margin-top: .6rem; }
+.change { background: var(--paper-2); border-radius: 8px; padding: 22px 24px; font-size: .92rem; }
+.change ol { margin: 10px 0; padding-left: 20px; display: grid; gap: 5px; }
+footer { margin-top: auto; padding-top: 24px; font-size: .78rem; color: var(--text-2); }
+@media (max-width: 640px) {
+  article { padding: 28px 22px; min-height: 0; }
+  .two { grid-template-columns: 1fr; gap: 18px; }
+}
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff; padding: 0; }
+  .bar { display: none; }
+  article { max-width: none; min-height: calc(297mm - 29mm); margin: 0; padding: 0; box-shadow: none; break-after: page; }
+  article:last-of-type { break-after: auto; }
+  .change { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+</style>

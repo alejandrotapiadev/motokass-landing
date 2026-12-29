@@ -4,6 +4,7 @@
  * servidor.
  */
 import type Stripe from "stripe";
+import { photoJpeg } from "../catalog/images";
 import type { CheckoutTotals, PricedLine } from "./pricing";
 
 export interface SessionInput {
@@ -26,7 +27,7 @@ export interface SessionInput {
 function imagesFor(src: string | null, siteUrl: string): { images?: string[] } {
   if (!src) return {};
   try {
-    const url = new URL(src, siteUrl);
+    const url = new URL(photoJpeg(src), siteUrl);
     return url.protocol === "https:" ? { images: [url.toString()] } : {};
   } catch {
     return {};
@@ -92,8 +93,13 @@ export interface PaymentGateway {
   createCheckoutSession(params: Stripe.Checkout.SessionCreateParams, idempotencyKey: string): Promise<{ id: string; url: string | null }>;
   /** Expira una sesión abierta. 'expired' si ya no se puede pagar; 'not_open' si se completó. */
   expireCheckoutSession(sessionId: string): Promise<"expired" | "not_open">;
-  /** Devuelve dinero al mismo medio de pago. La misma clave nunca devuelve dos veces. */
-  refund(paymentIntentId: string, amountCents: number, idempotencyKey: string): Promise<{ id: string }>;
+  /**
+   * Devuelve dinero al mismo medio de pago. La misma clave nunca devuelve dos
+   * veces. `refundedCents` es lo devuelto en total de ese cobro.
+   */
+  refund(paymentIntentId: string, amountCents: number, idempotencyKey: string): Promise<{ id: string; refundedCents: number }>;
+  /** Con qué se pagó y cuánto se queda Stripe. */
+  paymentInfo(paymentIntentId: string): Promise<{ method: string | null; feeCents: number | null }>;
   /** Compras pagadas y devoluciones desde un momento (epoch en segundos), para la conciliación. */
   recentActivity(since: number): Promise<{ sessions: Stripe.Checkout.Session[]; refunds: { paymentIntentId: string; refundedCents: number }[] }>;
 }
@@ -112,8 +118,20 @@ export function stripeGateway(stripe: Stripe): PaymentGateway {
       return "expired";
     },
     async refund(paymentIntentId, amountCents, idempotencyKey) {
-      const r = await stripe.refunds.create({ payment_intent: paymentIntentId, amount: amountCents, reason: "requested_by_customer" }, { idempotencyKey });
-      return { id: r.id };
+      const r = await stripe.refunds.create(
+        { payment_intent: paymentIntentId, amount: amountCents, reason: "requested_by_customer", expand: ["charge"] },
+        { idempotencyKey },
+      );
+      if (r.status === "failed" || r.status === "canceled") throw new Error(`refund_${r.status}`);
+      const charge = typeof r.charge === "string" ? await stripe.charges.retrieve(r.charge) : r.charge;
+      return { id: r.id, refundedCents: charge?.amount_refunded ?? amountCents };
+    },
+    async paymentInfo(paymentIntentId) {
+      const pi = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ["latest_charge.balance_transaction"] });
+      const charge = typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+      const balance = typeof charge?.balance_transaction === "object" ? charge.balance_transaction : null;
+      const details = charge?.payment_method_details;
+      return { method: details?.card?.wallet?.type ?? details?.type ?? null, feeCents: balance?.fee ?? null };
     },
     async recentActivity(since) {
       const sessions: Stripe.Checkout.Session[] = [];

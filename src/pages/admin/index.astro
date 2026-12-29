@@ -1,75 +1,64 @@
 ---
-import { generarTokenAdmin, esTokenValido } from "../../lib/adminSession";
-import { isRateLimited, resetRateLimit, getClientIp } from "../../lib/rateLimit";
+/** Entrada al panel. El origen de la petición lo comprueba el middleware. */
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource/barlow-condensed/latin-800.css";
+import "../../styles/global.css";
+import { adminReturnPath, isAdmin, isAdminPassword, openAdminSession } from "../../lib/adminSession";
+import { getClientIp, isRateLimited, resetRateLimit } from "../../lib/rateLimit";
 
+const next = adminReturnPath(Astro.url.searchParams.get("ir"));
 let error = "";
 
 if (Astro.request.method === "POST") {
   // 5 intentos por IP cada 15 minutos
-  const intentos = `admin-login:${getClientIp(Astro.request)}`;
-
-  if (isRateLimited(intentos, { max: 5, windowMs: 15 * 60 * 1000 })) {
+  const key = `admin-login:${getClientIp(Astro.request)}`;
+  if (isRateLimited(key, { max: 5, windowMs: 15 * 60 * 1000 })) {
     Astro.response.status = 429;
     error = "Demasiados intentos. Espera 15 minutos y vuelve a probar.";
   } else {
     const data = await Astro.request.formData();
-    const password = data.get("password")?.toString();
-
-    if (password && password === import.meta.env.ADMIN_PASSWORD) {
-      resetRateLimit(intentos);
-      const token = await generarTokenAdmin();
-      Astro.cookies.set("admin_session", token, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "lax",
-        maxAge: 60 * 60 * 8,
-        path: "/admin",
-      });
-      return Astro.redirect("/admin/citas");
+    if (isAdminPassword(data.get("password")?.toString() ?? "")) {
+      resetRateLimit(key);
+      openAdminSession(Astro.cookies);
+      return Astro.redirect(next, 303);
     }
-    error = "Contraseña incorrecta. Inténtalo de nuevo.";
+    Astro.response.status = 401;
+    error = import.meta.env.ADMIN_PASSWORD ? "Contraseña incorrecta. Inténtalo de nuevo." : "Falta configurar ADMIN_PASSWORD en este entorno.";
   }
-}
-
-if (await esTokenValido(Astro.cookies.get("admin_session")?.value)) {
-  return Astro.redirect("/admin/citas");
+} else if (isAdmin(Astro.cookies)) {
+  return Astro.redirect(next, 303);
 }
 ---
 
 <!DOCTYPE html>
 <html lang="es">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin · MOTOKASS</title>
-  <link rel="icon" href="/favicon.svg" />
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: Arial, sans-serif; background: #f1f5f9; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
-    .card { background: white; border-radius: 12px; padding: 2.5rem 2rem; width: 100%; max-width: 360px; box-shadow: 0 4px 24px rgba(0,0,0,.1); }
-    .brand { display: flex; align-items: center; gap: .75rem; margin-bottom: 2rem; }
-    .brand-dot { width: 12px; height: 12px; border-radius: 50%; background: #dc2626; }
-    .brand h1 { font-size: 1.3rem; font-weight: 800; color: #1F3F7A; }
-    label { display: block; font-size: .85rem; font-weight: 600; color: #374151; margin-bottom: .4rem; }
-    input[type="password"] { width: 100%; padding: .75rem 1rem; border: 1.5px solid #e5e7eb; border-radius: 8px; font-size: 1rem; margin-bottom: 1.25rem; }
-    input[type="password"]:focus { outline: none; border-color: #1F3F7A; }
-    button { width: 100%; padding: .85rem; background: #1F3F7A; color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: 700; cursor: pointer; }
-    button:hover { filter: brightness(1.1); }
-    .error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; border-radius: 8px; padding: .75rem 1rem; font-size: .875rem; margin-bottom: 1.25rem; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="brand">
-      <div class="brand-dot"></div>
-      <h1>MOTOKASS Admin</h1>
-    </div>
-    {error && <div class="error" role="alert">{error}</div>}
-    <form method="POST">
-      <label for="password">Contraseña</label>
-      <input type="password" id="password" name="password" autofocus required />
-      <button type="submit">Acceder</button>
-    </form>
-  </div>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Panel de la tienda · MOTOKASS</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body>
+    <main>
+      <p class="brand">MOTO<i>KASS</i></p>
+      <h1>Panel de la tienda</h1>
+      <form method="POST">
+        {error && <p class="notice notice--error" role="alert">{error}</p>}
+        <label class="field">Contraseña<input type="password" name="password" autocomplete="current-password" autofocus required /></label>
+        <button class="btn btn--dark btn--block">Entrar</button>
+      </form>
+      <a class="link" href="/">Volver a la web</a>
+    </main>
+  </body>
 </html>
+
+<style>
+body { background: var(--ink); min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
+main { width: 100%; max-width: 380px; background: #fff; border-radius: var(--radius-lg); padding: 2rem 1.75rem; display: grid; gap: 1.1rem; }
+.brand { font-family: var(--font-display); font-weight: 800; font-size: 2rem; line-height: 1; margin: 0; letter-spacing: .03em; }
+.brand i { color: var(--brand); font-style: normal; }
+h1 { font-family: var(--font-body); font-size: 1.05rem; margin: 0; letter-spacing: 0; }
+form { display: grid; gap: 1rem; }
+a { justify-self: center; font-size: .86rem; color: var(--text-2); }
+</style>

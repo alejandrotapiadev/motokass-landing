@@ -1,0 +1,63 @@
+---
+/** Cambios, devoluciones, problemas y desistimientos. */
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import Pager from "../../../components/admin/Pager.astro";
+import Icon from "../../../components/ui/Icon.astro";
+import { when } from "../../../lib/admin/format";
+import { openPanel, orNull, pageNumber } from "../../../lib/admin/panel";
+import { itemsText } from "../../../lib/commerce/admin-orders";
+import { returnState } from "../../../lib/commerce/admin-returns";
+import { KIND_LABEL, reasonLabel } from "../../../lib/commerce/returns";
+import { getAftersalesRepo } from "../../../lib/commerce/server";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const SIZE = 30;
+const TABS = { open: "Abiertas", done: "Cerradas", all: "Todas" } as const;
+type Tab = keyof typeof TABS;
+const params = Astro.url.searchParams;
+const query = (params.get("q") ?? "").trim().slice(0, 80);
+const wanted = params.get("filtro") ?? "";
+const tab: Tab = query ? "all" : wanted in TABS ? (wanted as Tab) : "open";
+const [{ dashboard: d }, list] = await Promise.all([
+  panel.counts(),
+  orNull(async () => (await getAftersalesRepo()).listForAdmin(tab, query, SIZE, (pageNumber(Astro.url) - 1) * SIZE)),
+]);
+---
+
+<AdminLayout title="Devoluciones" on="devoluciones" panel={panel}>
+  <header class="ad-head">
+    <h1>Cambios y devoluciones</h1>
+    <form class="ad-search" role="search"><Icon name="search" size={17} /><input type="search" name="q" value={query} aria-label="Buscar solicitudes" placeholder="Número, pedido, nombre o email" /><button>Buscar</button></form>
+  </header>
+  <section class="card ad-list">
+    <nav class="ad-tabs" aria-label="Estados">
+      {(Object.keys(TABS) as Tab[]).map((t) => <a href={t === "open" ? "/admin/devoluciones" : `/admin/devoluciones?filtro=${t}`} aria-current={!query && t === tab ? "page" : undefined}>{TABS[t]} {t === "open" && (d?.returns_open || "")}</a>)}
+      {query && <a href={Astro.url.pathname + Astro.url.search} aria-current="page">«{query}» {list?.total ?? 0}</a>}
+    </nav>
+    {list?.returns.length ? (
+      <>
+        <table class="ad-table ad-table--cards">
+          <thead><tr><th>Solicitud</th><th>Cliente</th><th>Artículos</th><th>Motivo</th><th>Estado</th><th><span class="sr-only">Siguiente paso</span></th></tr></thead>
+          <tbody>
+            {list.returns.map((r) => {
+              const s = returnState(r);
+              return (
+                <tr>
+                  <td class="is-first"><a href={`/admin/devoluciones/${r.id}`}><b>{KIND_LABEL[r.kind]}</b></a><small>{r.number} · {when(r.createdAt)}</small></td>
+                  <td class="is-wide">{r.customerName}<small>{r.order?.orderNumber ?? `${r.typedOrder} (no existe)`}</small></td>
+                  <td class="is-wide">{itemsText(r.items) || "—"}{r.kind === "exchange" && <small>quiere la {r.items.map((i) => i.newSize).filter(Boolean).join(", ")}</small>}</td>
+                  <td class="is-wide">{reasonLabel(r.reason) ?? <span class="is-muted">—</span>}</td>
+                  <td class="is-first is-end-sm"><span class={`pill pill--${s.tone}`}>{s.label}</span>{s.note && <small>{s.note}</small>}</td>
+                  <td><a class:list={["btn btn--sm", s.urgent ? "btn--accent" : "btn--outline"]} href={`/admin/devoluciones/${r.id}`}>{s.action}</a></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <Pager total={list.total} size={SIZE} />
+      </>
+    ) : <p class="ad-empty"><b>{!list ? "No se pueden leer las solicitudes" : query ? `Nada con «${query}»` : tab === "open" ? "Nada pendiente" : "Todavía no hay ninguna"}</b>{!list ? "Comprueba la conexión con la base de datos." : "Lo que pidan los clientes desde «Mi pedido» aparece aquí."}</p>}
+  </section>
+</AdminLayout>

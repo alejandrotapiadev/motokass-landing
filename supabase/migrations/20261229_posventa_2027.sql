@@ -82,11 +82,13 @@ CREATE OR REPLACE FUNCTION find_customer_order(p_number TEXT, p_email TEXT) RETU
    LIMIT 1;
 $$ LANGUAGE sql STABLE;
 
--- El cliente puede corregir la dirección mientras no se haya empezado a preparar.
-CREATE OR REPLACE FUNCTION update_order_address(p_order_id UUID, p_address JSONB, p_phone TEXT DEFAULT NULL) RETURNS BOOLEAN AS $$
+-- El cliente puede corregir la dirección mientras no se haya empezado a
+-- preparar; la tienda, hasta que sale.
+CREATE OR REPLACE FUNCTION update_order_address(p_order_id UUID, p_address JSONB, p_phone TEXT DEFAULT NULL, p_from_panel BOOLEAN DEFAULT FALSE) RETURNS BOOLEAN AS $$
 BEGIN
   UPDATE orders SET shipping_address = p_address, customer_phone = COALESCE(NULLIF(btrim(p_phone), ''), customer_phone)
-   WHERE id = p_order_id AND delivery_method = 'shipping' AND status = 'paid' AND fulfillment_status = 'unfulfilled' AND checked_at IS NULL;
+   WHERE id = p_order_id AND delivery_method = 'shipping' AND status = 'paid'
+     AND CASE WHEN p_from_panel THEN fulfillment_status IN ('unfulfilled','preparing') ELSE fulfillment_status = 'unfulfilled' AND checked_at IS NULL END;
   IF NOT FOUND THEN RETURN FALSE; END IF;
   INSERT INTO order_events (order_id, type) VALUES (p_order_id, 'address_updated');
   RETURN TRUE;
@@ -705,6 +707,14 @@ CREATE OR REPLACE FUNCTION get_order_invoices(p_order_id UUID) RETURNS JSONB AS 
     FROM invoices f WHERE f.order_id = p_order_id;
 $$ LANGUAGE sql STABLE;
 
+-- Pedidos pagados sin ticket ni factura: se emiten desde el panel en cuanto se
+-- pueden emitir (nombre del titular y régimen de IVA confirmados).
+CREATE OR REPLACE FUNCTION orders_without_invoice(p_limit INTEGER DEFAULT 50) RETURNS JSONB AS $$
+  SELECT jsonb_build_object('total', count(*), 'ids', COALESCE(jsonb_agg(x.id ORDER BY x.n) FILTER (WHERE x.n <= LEAST(GREATEST(COALESCE(p_limit, 50), 1), 200)), '[]'::JSONB))
+    FROM (SELECT o.id, row_number() OVER (ORDER BY o.paid_at, o.id) AS n FROM orders o
+           WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM invoices f WHERE f.order_id = o.id AND f.kind IN ('simplified','full'))) x;
+$$ LANGUAGE sql STABLE;
+
 CREATE OR REPLACE FUNCTION admin_list_invoices(p_from DATE, p_to DATE, p_limit INTEGER DEFAULT 100, p_offset INTEGER DEFAULT 0) RETURNS JSONB AS $$
   WITH f AS (SELECT * FROM invoices WHERE issued_on BETWEEN p_from AND p_to),
   page AS (
@@ -876,13 +886,13 @@ DECLARE
 BEGIN
   FOREACH f IN ARRAY ARRAY[
     '_create_checkout_order_base(jsonb, jsonb)', 'create_checkout_order(jsonb, jsonb)', '_plain(text)', 'find_customer_order(text, text)',
-    'update_order_address(uuid, jsonb, text)', 'get_order_events(uuid)', 'claim_order_notice(uuid, text)', 'release_order_notice(uuid, text)',
+    'update_order_address(uuid, jsonb, text, boolean)', 'get_order_events(uuid)', 'claim_order_notice(uuid, text)', 'release_order_notice(uuid, text)',
     'product_reviews_recalc()', 'submit_review(jsonb)', 'get_product_reviews(uuid, integer)', 'list_reviewed_items(uuid)',
     'admin_list_reviews(text, integer, integer)', 'admin_moderate_review(uuid, text, text, text)', 'next_return_number()',
     '_reserved_units(uuid, uuid)', '_returnable_units(uuid)', '_return_json(return_requests)', 'create_return_request(jsonb)',
     'create_withdrawal(jsonb)', 'mark_withdrawal_receipt(uuid)', 'withdrawals_without_receipt()', 'get_return_request(uuid)', 'list_order_returns(uuid)',
     'admin_list_returns(text, text, integer, integer)', 'admin_update_return(uuid, text, jsonb)', 'invoices_immutable()', '_next_invoice(text)',
-    'issue_invoice(jsonb)', 'issue_rectifying_invoice(uuid, text, numeric, text)', 'get_order_invoices(uuid)',
+    'issue_invoice(jsonb)', 'issue_rectifying_invoice(uuid, text, numeric, text)', 'get_order_invoices(uuid)', 'orders_without_invoice(integer)',
     'admin_list_invoices(date, date, integer, integer)', 'admin_list_orders(text, integer, integer, text)', 'admin_prepare_order(uuid, text, text)',
     'admin_set_order_note(uuid, text)', 'admin_resolve_attention(uuid)', 'flag_order(uuid, text)', 'admin_dashboard(integer)',
     'orders_due_review(integer, integer)', 'orders_overdue_pickup(integer)'

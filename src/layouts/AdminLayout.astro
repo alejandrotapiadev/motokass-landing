@@ -1,0 +1,93 @@
+---
+/** Marco del panel de la tienda: menú con contadores a la izquierda (arriba en el móvil). */
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource/barlow-condensed/latin-700.css";
+import "@fontsource/barlow-condensed/latin-800.css";
+import "../styles/global.css";
+import "../styles/admin.css";
+import Icon from "../components/ui/Icon.astro";
+import { hasDatabase, type Panel } from "../lib/admin/panel";
+
+interface Props {
+  title: string;
+  /** Sección marcada en el menú. */
+  on: "hoy" | "pedidos" | "productos" | "stock" | "devoluciones" | "citas" | "facturas" | "opiniones" | "ajustes";
+  panel: Panel;
+}
+
+const { title, on, panel } = Astro.props;
+const { dashboard: d, appointments } = await panel.counts();
+const NAV: { key: Props["on"]; label: string; icon: string; count?: number }[] = [
+  { key: "hoy", label: "Hoy", icon: "clock" },
+  { key: "pedidos", label: "Pedidos", icon: "bag", count: d?.to_prepare },
+  { key: "productos", label: "Productos", icon: "helmet" },
+  { key: "stock", label: "Stock", icon: "barcode", count: d?.low_stock },
+  { key: "devoluciones", label: "Devoluciones", icon: "return", count: d?.returns_open },
+  { key: "citas", label: "Citas de taller", icon: "calendar", count: appointments },
+  { key: "facturas", label: "Facturas", icon: "doc" },
+  { key: "opiniones", label: "Opiniones", icon: "star", count: d?.reviews_pending },
+  { key: "ajustes", label: "Ajustes", icon: "settings" },
+];
+const waiting = NAV.reduce((sum, n) => sum + (n.count ?? 0), 0);
+---
+
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0E0F12" />
+    <title>{title} · Panel MOTOKASS</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  </head>
+  <body class="ad">
+    <a class="ad__skip" href="#main">Ir al contenido</a>
+    <div class="ad__w">
+      <details class="ad__n" data-menu>
+        <summary><span class="ad__brand">MOTO<i>KASS</i></span><span class="ad__burger"><Icon name="menu" size={22} /> Menú{waiting > 0 && <b>{waiting}</b>}</span></summary>
+        <div class="ad__side">
+          <a class="ad__brand" href="/admin/hoy">MOTO<i>KASS</i></a>
+          <nav aria-label="Panel">
+            {NAV.map((n) => (
+              <a href={`/admin/${n.key}`} aria-current={n.key === on ? "page" : undefined}>
+                <Icon name={n.icon} size={19} /> {n.label}
+                {!!n.count && <b aria-label={`${n.count} pendientes`}>{n.count}</b>}
+              </a>
+            ))}
+          </nav>
+          <p><a href="/" target="_blank" rel="noopener">Ver la tienda <Icon name="external" size={13} /></a><a href="/admin/logout">Salir <Icon name="logout" size={13} /></a></p>
+        </div>
+      </details>
+      <main class="ad__main" id="main">
+        {panel.flash && <p class:list={["notice", "ad__flash", panel.flash.ok ? "notice--ok" : "notice--error"]} role="status"><Icon name={panel.flash.ok ? "check" : "alert"} size={18} /> {panel.flash.text}</p>}
+        {!d && (
+          <p class="notice notice--warn ad__flash">
+            <Icon name="alert" size={18} />
+            {hasDatabase() ? <span>Faltan migraciones por aplicar en la base de datos: parte del panel no funciona todavía. <a class="link" href="/admin/ajustes">Ver cuáles</a></span> : "Sin base de datos configurada en este entorno."}
+          </p>
+        )}
+        <slot />
+      </main>
+    </div>
+  </body>
+</html>
+
+<script>
+  // En escritorio el menú está siempre a la vista; en el móvil se abre y se cierra
+  const menu = document.querySelector<HTMLDetailsElement>("[data-menu]")!;
+  const wide = matchMedia("(min-width: 901px)");
+  const sync = () => (menu.open = wide.matches);
+  sync();
+  wide.addEventListener("change", sync);
+
+  // Confirmación antes de lo que no tiene vuelta atrás, y un solo envío por clic
+  document.addEventListener("submit", (e) => {
+    const form = e.target as HTMLFormElement;
+    const ask = (e.submitter as HTMLElement | null)?.dataset.confirm ?? form.dataset.confirm;
+    if (ask && !confirm(ask)) return e.preventDefault();
+    if (form.method === "get") return;
+    setTimeout(() => { if (!e.defaultPrevented) form.querySelectorAll("button").forEach((b) => (b.disabled = true)); });
+  });
+  addEventListener("pageshow", (e) => e.persisted && document.querySelectorAll<HTMLButtonElement>("form button").forEach((b) => (b.disabled = false)));
+</script>

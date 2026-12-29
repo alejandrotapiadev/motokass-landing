@@ -214,6 +214,7 @@ CREATE OR REPLACE FUNCTION _admin_product(p equipment_products) RETURNS JSONB AS
   SELECT to_jsonb(p) || jsonb_build_object(
     'reserved', _reserved_units(p.id, NULL),
     'reference_price', reference_price(p.id, COALESCE(p.offer_since, NOW())),
+    'was_published', p.active OR EXISTS (SELECT 1 FROM equipment_price_history h WHERE h.product_id = p.id),
     'variants', COALESCE((
       SELECT jsonb_agg(to_jsonb(v) || jsonb_build_object('reserved', _reserved_units(p.id, v.id)) ORDER BY v.color NULLS FIRST, v.size)
         FROM equipment_variants v WHERE v.product_id = p.id), '[]'::JSONB),

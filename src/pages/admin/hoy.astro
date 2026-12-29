@@ -1,0 +1,84 @@
+---
+/** Lo que toca hoy: tareas, pedidos por preparar, citas y ventas. */
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import OrdersTable from "../../components/admin/OrdersTable.astro";
+import Icon from "../../components/ui/Icon.astro";
+import { listAppointments, SERVICE_LABEL } from "../../lib/admin/appointments";
+import { dayTitle, plural } from "../../lib/admin/format";
+import { hasDatabase, openPanel, orNull } from "../../lib/admin/panel";
+import { cutoffText, todayTasks } from "../../lib/admin/today";
+import { formatPrice } from "../../lib/catalog/types";
+import { longDay, madridClock } from "../../lib/commerce/delivery";
+import { getOrdersRepo } from "../../lib/commerce/server";
+import { STORE_CONFIG } from "../../lib/commerce/store-config";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const today = madridClock().day;
+const [{ dashboard: d, appointments }, toShip, citas] = await Promise.all([
+  panel.counts(),
+  orNull(async () => (await getOrdersRepo()).listOrdersForAdmin("to_ship", 6)),
+  hasDatabase() ? orNull(() => listAppointments("proximas", today, 6)) : null,
+]);
+const tasks = d ? todayTasks(d, appointments) : [];
+const title = longDay(today);
+const sales = d && ([["Hoy", d.sales_today], ["Últimos 7 días", d.sales_7d], ["Últimos 30 días", d.sales_30d]] as const);
+---
+
+<AdminLayout title="Hoy" on="hoy" panel={panel}>
+  <header class="ad-head"><h1>{title}</h1></header>
+  <div class="ad-now"><Icon name="truck" size={22} /><p><b>{cutoffText()}</b>{STORE_CONFIG.courierPickup && ` El transportista pasa a las ${STORE_CONFIG.courierPickup}.`}</p></div>
+
+  <div class="ad-cols">
+    <div>
+      <section class="card">
+        <h2>Para hacer</h2>
+        {tasks.length ? (
+          <ul class="tasks">
+            {tasks.map((t) => (
+              <li><span class:list={["dot", t.urgent && "is-urgent"]}></span><div><b>{t.title}</b><small>{t.detail}</small></div><a class:list={["btn btn--sm", t.urgent ? "btn--accent" : "btn--outline"]} href={t.href}>{t.action}</a></li>
+            ))}
+          </ul>
+        ) : <p class="is-muted">{d ? "Todo al día. No hay nada pendiente." : "No se pueden leer los pendientes todavía."}</p>}
+      </section>
+
+      {!!toShip?.orders.length && (
+        <section class="card ad-list">
+          <h2 class="ad-list__title">Pedidos por preparar {toShip.total > toShip.orders.length && <small><a class="link" href="/admin/pedidos">Ver los {toShip.total}</a></small>}</h2>
+          <OrdersTable orders={toShip.orders} />
+        </section>
+      )}
+    </div>
+
+    <div>
+      {sales && (
+        <section class="card">
+          <h2>Ventas de la web</h2>
+          <dl class="sum">{sales.map(([label, s]) => <div><dt>{label} <span class="is-muted">· {plural(s.orders, "pedido", "pedidos")}</span></dt><dd><b>{formatPrice(s.total)}</b></dd></div>)}</dl>
+          <p class="ad-hint">Con IVA y descontando lo devuelto.</p>
+        </section>
+      )}
+      <section class="card">
+        <h2>Próximas citas <small><a class="link" href="/admin/citas">Ver todas</a></small></h2>
+        {citas?.appointments.length ? (
+          <ul class="ad-log">
+            {citas.appointments.map((c) => <li><time datetime={`${c.fecha}T${c.hora}`}>{c.fecha === today ? "Hoy" : dayTitle(c.fecha).split(" de ")[0]} {c.hora.slice(0, 5)}</time><span><b>{c.nombre}</b><br />{[SERVICE_LABEL[c.motivo] ?? c.motivo, c.vehiculo].filter(Boolean).join(" · ")}{c.estado === "pendiente" && <> · <b class="is-warn">sin confirmar</b></>}</span></li>)}
+          </ul>
+        ) : <p class="is-muted">No hay citas próximas.</p>}
+      </section>
+    </div>
+  </div>
+</AdminLayout>
+
+<style>
+h1::first-letter { text-transform: uppercase; }
+.tasks { list-style: none; margin: 0; padding: 0; }
+.tasks li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: .4rem .9rem; align-items: center; padding: .8rem 0; border-top: 1px solid var(--line); }
+.tasks li:first-child { border-top: 0; padding-top: 0; }
+.tasks li:last-child { padding-bottom: 0; }
+.tasks small { display: block; color: var(--text-2); font-size: .86rem; }
+.tasks .btn { min-width: 104px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #B8BBC1; }
+.dot.is-urgent { background: var(--accent); }
+</style>

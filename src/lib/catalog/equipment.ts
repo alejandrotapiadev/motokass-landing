@@ -94,11 +94,6 @@ export async function getBrands(): Promise<Brand[]> {
   return listBrands((await getEquipment()).products);
 }
 
-export async function getEquipmentBySlug(category: string, slug: string): Promise<{ product: EquipmentProduct | undefined; source: EquipmentSource }> {
-  const { result } = await loadAll();
-  return { product: result.products.find((p) => p.category === category && p.slug === slug), source: result.source };
-}
-
 export async function getProductsByIds(ids: string[]): Promise<EquipmentProduct[]> {
   const { result } = await loadAll();
   return ids.map((id) => result.products.find((p) => p.id === id)).filter((p) => p !== undefined);

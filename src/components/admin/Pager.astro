@@ -1,0 +1,26 @@
+---
+/** Páginas de un listado del panel. Conserva los filtros de la dirección. */
+import { pageNumber } from "../../lib/admin/panel";
+
+interface Props {
+  total: number;
+  size: number;
+}
+
+const { total, size } = Astro.props;
+const page = pageNumber(Astro.url);
+const pages = Math.max(1, Math.ceil(total / size));
+const href = (n: number) => {
+  const url = new URL(Astro.url);
+  url.searchParams.set("pagina", String(n));
+  return url.pathname + url.search;
+};
+---
+
+{pages > 1 && (
+  <nav class="ad-pages" aria-label="Páginas">
+    {page > 1 ? <a href={href(page - 1)}>← Anterior</a> : <span></span>}
+    <span>Página {page} de {pages}</span>
+    {page < pages ? <a href={href(page + 1)}>Siguiente →</a> : <span></span>}
+  </nav>
+)}

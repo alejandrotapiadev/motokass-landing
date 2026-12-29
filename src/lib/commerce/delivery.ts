@@ -56,6 +56,16 @@ export function addBusinessDays(day: Day, n: number): Day {
   return d;
 }
 
+/** Resta n días laborables: deshace addBusinessDays. */
+export function subBusinessDays(day: Day, n: number): Day {
+  let d = day;
+  for (let i = 0; i < n; i++) {
+    do d = addDays(d, -1);
+    while (!isBusinessDay(d));
+  }
+  return d;
+}
+
 const toMinutes = (hhmm: string) => {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;

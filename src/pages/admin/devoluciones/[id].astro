@@ -1,0 +1,251 @@
+---
+/** Una solicitud: etiqueta, revisión y cierre (talla nueva o dinero). */
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import Icon from "../../../components/ui/Icon.astro";
+import { setFlash } from "../../../lib/admin/flash";
+import { moneyInput, whatsappPhone, when } from "../../../lib/admin/format";
+import { isUuid, openPanel, orNull, runAction } from "../../../lib/admin/panel";
+import { photoSrc } from "../../../lib/catalog/images";
+import { formatPrice } from "../../../lib/catalog/types";
+import { canRefund, returnAction } from "../../../lib/commerce/admin-actions";
+import { isOpen, refundDeadline, returnState, suggestedRefund, wantsMoney } from "../../../lib/commerce/admin-returns";
+import { longDay } from "../../../lib/commerce/delivery";
+import { KIND_LABEL, METHOD_LABEL, OUR_FAULT, reasonLabel } from "../../../lib/commerce/returns";
+import { getAdminDeps, getAftersalesRepo, getOrdersRepo, getPaymentGateway } from "../../../lib/commerce/server";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+const { id } = Astro.params;
+if (isUuid(id) && Astro.request.method === "POST") return runAction(Astro, async (form) => returnAction(id, form, await getAdminDeps(Astro.request)));
+
+const r = isUuid(id) ? await orNull(async () => (await getAftersalesRepo()).getReturn(id)) : null;
+if (!r) {
+  setFlash(Astro.cookies, { ok: false, text: "No se encontró esa solicitud." });
+  return Astro.redirect("/admin/devoluciones", 303);
+}
+const order = r.order && (await orNull(async () => (await getOrdersRepo()).getOrder(r.order!.id)));
+
+const state = returnState(r);
+const open = isOpen(r);
+const early = r.method === "before_shipping" || Boolean(order && !order.shippedAt && r.kind !== "problem");
+const exchange = r.kind === "exchange";
+const travels = open && !early && r.kind !== "problem";
+const first = r.customerName.trim().split(/\s+/)[0];
+const phone = whatsappPhone(r.order?.customerPhone ?? null);
+const deadline = refundDeadline(r);
+const stranger = r.kind === "withdrawal" && !r.emailMatches;
+
+const refundable = Boolean(order && canRefund(order, import.meta.env.STRIPE_SECRET_KEY ? getPaymentGateway() : null));
+const money = order && suggestedRefund(order, r);
+const left = order ? Math.max(0, Math.round((order.total - order.amountRefunded) * 100) / 100) : 0;
+const INSPECTION = { ok: "Como nuevo", used: "Usado", damaged: "Dañado" } as const;
+const allBack = r.items.every((i) => i.restocked);
+const received = r.status === "received";
+const good = !r.inspection || r.inspection === "ok";
+const nextSizes = r.items.map((i) => i.newSize).filter(Boolean).join(", ");
+---
+
+<AdminLayout title={r.number} on="devoluciones" panel={panel}>
+  <p class="ad-back"><a href="/admin/devoluciones"><Icon name="arrow-left" size={14} /> Cambios y devoluciones</a></p>
+  <header class="ad-head"><h1>{KIND_LABEL[r.kind]} <span class={`pill pill--${state.tone}`}>{state.label}</span></h1></header>
+
+  {stranger && open && <p class="notice notice--error alert"><b>{order ? "El email no es el del pedido." : "Ese número de pedido no existe."}</b> {order ? `El pedido es de ${order.customerEmail} y lo pide ${r.customerEmail}. Comprueba que es la misma persona antes de devolver nada.` : "Contesta al cliente para saber a qué pedido se refiere."}</p>}
+  {deadline && open && <p class="notice notice--warn alert"><b>El dinero tiene que estar devuelto antes del {longDay(deadline)}</b> (14 días por ley). Se puede esperar a que llegue el paquete o a que mande el resguardo de envío.</p>}
+
+  <div class="ad-cols">
+    <div>
+      <section class="card">
+        <h2>Qué pide {first} <small>{r.number} · {when(r.createdAt)}</small></h2>
+        <ul class="items">
+          {r.items.map((i) => (
+            <li>
+              <span class="line__img">{i.imageUrl ? <img src={photoSrc(i.imageUrl, 400)} alt="" width="64" height="64" /> : <Icon name="bag" size={24} />}</span>
+              <span><b>{i.name}</b><small>{[i.brand, i.size && `Talla ${i.size}`, `${i.quantity} ud.`, formatPrice(i.unitPrice)].filter(Boolean).join(" · ")}</small>
+                {exchange && <small class="new">Quiere la <strong>{i.newSize}</strong>{i.reserved && " · ya está apartada"}</small>}</span>
+              {i.restocked && <span class="pill pill--v">De vuelta a la venta</span>}
+            </li>
+          ))}
+        </ul>
+        <dl class="sum facts">
+          {r.reason && <div><dt>Motivo</dt><dd>{reasonLabel(r.reason)}{OUR_FAULT.includes(r.reason) && <b class="is-warn"> · lo pagamos nosotros</b>}</dd></div>}
+          {r.method && <div><dt>Cómo lo devuelve</dt><dd>{METHOD_LABEL[r.method]}</dd></div>}
+          {(r.carrier || r.trackingNumber) && <div><dt>Envío</dt><dd>{r.trackingUrl ? <a class="link" href={r.trackingUrl} target="_blank" rel="noopener">{[r.carrier, r.trackingNumber].filter(Boolean).join(" · ")}</a> : [r.carrier, r.trackingNumber].filter(Boolean).join(" · ")}</dd></div>}
+          {r.inspection && <div><dt>Cómo ha llegado</dt><dd>{INSPECTION[r.inspection]}{r.inspectionNote && ` · ${r.inspectionNote}`}</dd></div>}
+          {r.refundAmount != null && <div><dt>Devuelto</dt><dd><b>{formatPrice(r.refundAmount)}</b></dd></div>}
+        </dl>
+        {r.details && <p class="ad-memo">«{r.details}»</p>}
+        {r.adminNote && <p class="is-muted">Nota al cliente: {r.adminNote}</p>}
+      </section>
+
+      {early && exchange && open && (
+        <section class="card"><h2>Sale con el pedido</h2>
+          <p>El pedido todavía no ha salido: prepáralo con la talla {nextSizes}. Al enviarlo, este cambio se cierra solo y la talla que no va vuelve a la venta.</p>
+          <a class="btn btn--dark btn--sm" href={`/admin/pedidos/${r.order!.id}`}>Preparar el pedido</a></section>
+      )}
+
+      {travels && r.method !== "store" && !received && (
+        <section class="card">
+          <h2><i class={r.status === "label_sent" ? "is-done" : ""}>{r.status === "label_sent" ? <Icon name="check" size={15} strokeWidth={3} /> : 1}</i>Manda la etiqueta {r.method === "own" && <small>Dijo que lo envía por su cuenta: solo si te la pide</small>}{r.status === "label_sent" && <small>Ya la tiene. Puedes mandar otra.</small>}</h2>
+          <form method="POST" enctype="multipart/form-data" class="ad-form">
+            <input type="hidden" name="accion" value="etiqueta" />
+            <label class="field">Etiqueta en PDF<input type="file" name="etiqueta" accept="application/pdf,.pdf" data-max="4000000" /><small>Hazla en la web de tu transportista. El cliente la recibe en su email.</small></label>
+            <div class="fields">
+              <label class="field">Transportista<input name="transportista" maxlength="60" value={r.carrier} /></label>
+              <label class="field">Número de seguimiento<input name="seguimiento" maxlength="80" value={r.trackingNumber} /></label>
+            </div>
+            <button class:list={["btn btn--sm", r.status === "requested" && r.method === "label" ? "btn--accent" : "btn--dark"]}>Mandar a {first}</button>
+          </form>
+        </section>
+      )}
+
+      {travels && !received && (
+        <section class="card">
+          <h2><i>{r.method === "store" ? 1 : 2}</i>Cuando llegue, revísalo</h2>
+          <form method="POST" class="ad-form">
+            <input type="hidden" name="accion" value="recibido" />
+            <div class="opts">
+              <label class="radio-card"><input type="radio" name="estado" value="ok" required /><span><b>Como nuevo</b><small>Con etiquetas y en su caja</small></span></label>
+              <label class="radio-card"><input type="radio" name="estado" value="used" /><span><b>Usado</b><small>Se nota que ha rodado con él</small></span></label>
+              <label class="radio-card"><input type="radio" name="estado" value="damaged" /><span><b>Dañado</b><small>Roto o con golpes</small></span></label>
+            </div>
+            <label class="field">Nota para el cliente (opcional)<input name="revision" maxlength="500" /><small>La lee en el email del reembolso.</small></label>
+            <label class="check"><input type="checkbox" name="reponer" data-restock /> Volver a ponerlo a la venta</label>
+            <button class="btn btn--dark btn--sm">Apuntar que ha llegado</button>
+          </form>
+        </section>
+      )}
+
+      {open && exchange && !early && (
+        <section class:list={["card", !received && "is-off"]}>
+          <h2><i>{r.method === "store" ? 2 : 3}</i>Manda la talla {nextSizes} <small>{r.method === "store" ? "O dásela en la tienda" : "La tienes apartada"}</small></h2>
+          <form method="POST" class="ad-form">
+            <input type="hidden" name="accion" value="cerrar" />
+            <div class="fields">
+              <label class="field">Transportista<input name="transportista" maxlength="60" /></label>
+              <label class="field">Número de seguimiento<input name="seguimiento" maxlength="80" /></label>
+              <label class="field full">Enlace de seguimiento<input name="enlace" type="url" pattern="https://.*" title="Tiene que empezar por https://" maxlength="500" placeholder="https://" /></label>
+            </div>
+            {!allBack && good && <label class="check"><input type="checkbox" name="reponer" checked={!received} /> Volver a poner a la venta la talla devuelta</label>}
+            <button class="btn btn--accent btn--sm">Terminar el cambio y avisar</button>
+          </form>
+          <p class="ad-hint">Sin transportista, el email dice que el cambio está hecho en la tienda.</p>
+        </section>
+      )}
+
+      {open && !exchange && order && money && (
+        <section class="card" id="dinero">
+          <h2>{travels && <i>{r.method === "store" ? 2 : 3}</i>}Devuelve el dinero</h2>
+          {r.kind !== "problem" && (
+            <dl class="sum facts">
+              <div><dt>Artículos</dt><dd>{formatPrice(money.items)}</dd></div>
+              {money.shipping > 0 && <div><dt>Envío que pagó</dt><dd>{formatPrice(money.shipping)}</dd></div>}
+              {money.label > 0 && <div><dt>Etiqueta de vuelta</dt><dd>−{formatPrice(money.label)}</dd></div>}
+              {order.amountRefunded > 0 && <div class="is-muted"><dt>Ya devuelto antes en este pedido</dt><dd>{formatPrice(order.amountRefunded)}</dd></div>}
+              <div class="is-total"><dt>Le corresponde</dt><dd>{formatPrice(money.total)}</dd></div>
+            </dl>
+          )}
+          {refundable ? (
+            <form method="POST" class="ad-form" data-confirm="El dinero vuelve al cliente y no se puede deshacer. ¿Seguimos?">
+              <input type="hidden" name="accion" value="devolver" /><input type="hidden" name="devuelto" value={Math.round(order.amountRefunded * 100)} />
+              <label class="field">Importe en euros<input name="importe" inputmode="decimal" value={r.kind === "problem" ? "" : moneyInput(money.total)} required /><small>{r.kind === "problem" ? "Por ejemplo, un descuento por el defecto si se lo queda. " : received && r.inspection !== "ok" ? "Si lo ha usado más de lo necesario para probarlo, puedes descontar lo que ha perdido de valor. " : ""}Como máximo {formatPrice(left)}.</small></label>
+              {!allBack && r.kind !== "problem" && good && <label class="check"><input type="checkbox" name="reponer" checked={early || !received} /> Volver a ponerlo a la venta</label>}
+              <button class="btn btn--accent btn--sm">Devolver y avisar a {first}</button>
+              {travels && !received && <p class="ad-hint">Aún no has apuntado que haya llegado. Puedes devolver ya si el cliente te ha mandado el resguardo.</p>}
+            </form>
+          ) : <p class="is-muted">Este pedido no tiene un cobro de Stripe pendiente de devolver.</p>}
+        </section>
+      )}
+
+      {open && (r.kind === "problem" || stranger || !refundable || exchange) && (
+        <section class="card">
+          <h2>{r.kind === "problem" ? "O ciérralo de otra forma" : "Cerrar sin devolver dinero"}</h2>
+          <form method="POST" class="ad-form">
+            <input type="hidden" name="accion" value="cerrar" />
+            <p>{r.kind === "problem" ? "Si le mandas una pieza o una unidad nueva, apunta el envío y se lo contamos." : "Para dejarlo como resuelto si ya lo has arreglado con el cliente."}</p>
+            {r.kind === "problem" && <div class="fields"><label class="field">Transportista<input name="transportista" maxlength="60" /></label><label class="field">Número de seguimiento<input name="seguimiento" maxlength="80" /></label></div>}
+            <button class="btn btn--outline btn--sm">Marcar como resuelto</button>
+          </form>
+        </section>
+      )}
+
+      {open && (
+        <section class="card">
+          <details class="ad-more plain"><summary>No aceptar o anular</summary>
+            {r.kind !== "withdrawal" && (
+              <form method="POST" class="ad-form">
+                <input type="hidden" name="accion" value="rechazar" />
+                <label class="field">Por qué no se acepta<textarea name="nota" required maxlength="1000"></textarea><small>El cliente lo lee tal cual en el email. Dentro de los 14 días no hace falta motivo para devolver.</small></label>
+                <button class="btn btn--dark btn--sm">No aceptar y explicárselo</button>
+              </form>
+            )}
+            {!received && (
+              <form method="POST" class="cancel" data-confirm="Se anula la solicitud y la talla apartada vuelve a la venta. ¿Seguimos?">
+                <input type="hidden" name="accion" value="anular" />
+                <button class="link">{r.kind === "withdrawal" ? "Anular: es una prueba o está repetido" : "Anular: el cliente ha cambiado de idea"}</button>
+              </form>
+            )}
+          </details>
+        </section>
+      )}
+    </div>
+
+    <div>
+      <section class="card">
+        <h2>Cliente</h2>
+        <p>{r.customerName}<br /><a href={`mailto:${r.customerEmail}?subject=${encodeURIComponent(`Tu solicitud ${r.number}`)}`}>{r.customerEmail}</a>{r.order?.customerPhone && <><br /><a href={`tel:${r.order.customerPhone}`}>{r.order.customerPhone}</a></>}</p>
+        {phone && <a class="btn btn--outline btn--sm btn--block" href={`https://wa.me/${phone}?text=${encodeURIComponent(`Hola, ${first}. Te escribimos de MOTOKASS por tu solicitud ${r.number}. `)}`} target="_blank" rel="noopener"><Icon name="whatsapp" size={16} /> Escribir a {first}</a>}
+      </section>
+      {r.order ? (
+        <section class="card">
+          <h2>Pedido</h2>
+          <dl class="sum">
+            <div><dt><a class="link" href={`/admin/pedidos/${r.order.id}`}>{r.order.orderNumber}</a></dt><dd><b>{formatPrice(r.order.total)}</b></dd></div>
+            <div><dt>Pagado</dt><dd>{when(r.order.paidAt)}</dd></div>
+            <div><dt>{r.order.deliveryMethod === "pickup" ? "Listo para recoger" : "Enviado"}</dt><dd>{r.order.shippedAt ? when(r.order.shippedAt) : "Todavía no"}</dd></div>
+            {r.order.deliveredAt && <div><dt>Entregado</dt><dd>{when(r.order.deliveredAt)}</dd></div>}
+          </dl>
+        </section>
+      ) : <section class="card"><h2>Pedido</h2><p>Escribió «{r.typedOrder}», que no existe.</p></section>}
+      <section class="card">
+        <h2>Fechas</h2>
+        <ul class="ad-log">
+          {r.completedAt && <li><time>{when(r.completedAt)}</time><span>Resuelta</span></li>}
+          {r.receivedAt && <li><time>{when(r.receivedAt)}</time><span>Paquete recibido</span></li>}
+          {r.kind === "withdrawal" && <li><time>{r.receiptSentAt ? when(r.receiptSentAt) : "—"}</time><span>{r.receiptSentAt ? "Justificante enviado al cliente" : <b class="is-warn">El justificante no ha salido. Se reintenta esta noche.</b>}</span></li>}
+          <li><time>{when(r.createdAt)}</time><span>Solicitud recibida</span></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  // «Como nuevo» marca volver a venderlo; usado o dañado, no
+  const restock = document.querySelector<HTMLInputElement>("[data-restock]");
+  document.querySelectorAll<HTMLInputElement>('input[name="estado"]').forEach((r) => r.addEventListener("change", () => restock && (restock.checked = r.value === "ok")));
+  document.querySelectorAll<HTMLInputElement>("input[data-max]").forEach((input) => input.addEventListener("change", () => {
+    const big = (input.files?.[0]?.size ?? 0) > Number(input.dataset.max);
+    input.setCustomValidity(big ? "El PDF pesa demasiado. Máximo 4 MB." : "");
+    input.reportValidity();
+  }));
+</script>
+
+<style>
+.alert { margin-bottom: 1.1rem; }
+.items { list-style: none; margin: 0 0 1rem; padding: 0; }
+.items li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--line); font-size: .92rem; }
+.items li:first-child { padding-top: 0; }
+.items small { display: block; color: var(--text-2); }
+.items .new { color: var(--text); }
+.facts { margin-bottom: 1rem; }
+.facts:last-child { margin-bottom: 0; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .7rem; }
+.opts .radio-card { grid-template-columns: 20px 1fr; padding: .8rem .9rem; }
+.ad-form > .btn { justify-self: start; }
+.ad-form > p { margin: 0; font-size: .92rem; line-height: 1.6; }
+input[type="file"] { padding: .55rem .85rem; }
+.plain { border: 0; margin: 0; padding: 0; }
+.plain > summary { padding: 0; }
+.plain[open] > summary { margin-bottom: 1rem; }
+.cancel { margin-top: 1.1rem; font-size: .88rem; }
+</style>

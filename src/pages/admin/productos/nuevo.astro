@@ -1,0 +1,30 @@
+---
+/** Alta de un producto. `?ean=` llega del escáner; `?copia=` parte de otra ficha. */
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import ProductEditor from "../../../components/admin/ProductEditor";
+import { isUuid, openPanel, orNull } from "../../../lib/admin/panel";
+import { getEditorData, getProductForm } from "../../../lib/admin/products";
+import { getAllMotorcycles } from "../../../lib/catalog/motorcycles";
+import { copyOf, emptyForm } from "../../../lib/catalog/product-form";
+import { getRpc } from "../../../lib/db";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const params = Astro.url.searchParams;
+const source = params.get("copia") ?? "";
+const ean = (params.get("ean") ?? "").replace(/[^\w-]/g, "").slice(0, 40);
+const rpc = await getRpc();
+const [data, original] = await Promise.all([
+  rpc && orNull(() => getEditorData(rpc, null)),
+  rpc && isUuid(source) ? orNull(() => getProductForm(rpc, source)) : null,
+]);
+if (!data) return Astro.redirect("/admin/productos", 303);
+const form = original ? copyOf(original) : emptyForm();
+if (ean) form.single.ean = ean;
+const models = getAllMotorcycles().map((m) => ({ slug: m.slug, name: m.name }));
+---
+
+<AdminLayout title="Producto nuevo" on="productos" panel={panel}>
+  <ProductEditor client:load initial={form} data={data} models={models} />
+</AdminLayout>

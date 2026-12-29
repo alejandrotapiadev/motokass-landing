@@ -7,6 +7,7 @@ import Stripe from "stripe";
 import { createOrdersRepo, isMissingInDb, type OrdersRepo, type RpcCaller } from "./orders-repo";
 import { stripeGateway, type PaymentGateway } from "./stripe-checkout";
 import { createAftersalesRepo, type AftersalesRepo } from "./aftersales-repo";
+import type { AdminDeps } from "./admin-actions";
 import { afterPayment, afterRefund, type AfterPaymentDeps } from "./after-payment";
 import type { TaskDeps } from "./daily-tasks";
 import { measurePurchase } from "./measure";
@@ -16,6 +17,7 @@ import type { WebhookDeps } from "./stripe-webhook";
 
 import { getRpc } from "../db";
 
+export { isSameOrigin } from "../origin";
 export { isOnlineCheckoutReady } from "./readiness";
 
 const env = import.meta.env;
@@ -85,6 +87,13 @@ export async function getAfterPaymentDeps(siteUrl: string): Promise<AfterPayment
   };
 }
 
+/** Todo lo que necesitan las acciones del panel. Sin claves de Stripe, `gateway` es null. */
+export async function getAdminDeps(request: Request): Promise<AdminDeps> {
+  const tasks = await getTaskDeps(request);
+  if (!tasks) throw new Error("Supabase no configurado");
+  return { ...tasks, gateway: env.STRIPE_SECRET_KEY ? getPaymentGateway() : null };
+}
+
 /** Tareas diarias y avisos de stock. null si no hay base de datos. */
 export async function getTaskDeps(request: Request): Promise<TaskDeps | null> {
   const rpc = await getRpc();
@@ -120,18 +129,6 @@ export function json(body: unknown, status = 200, headers: Record<string, string
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers },
   });
-}
-
-/**
- * Protección CSRF: astro.config tiene checkOrigin desactivado, así que las
- * rutas que modifican estado comprueban que el Origin sea el propio sitio.
- */
-export function isSameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
-  const allowed = new Set([new URL(request.url).origin]);
-  if (env.SITE_URL) allowed.add(new URL(env.SITE_URL).origin);
-  return allowed.has(origin);
 }
 
 /** Vercel Cron manda `Authorization: Bearer <CRON_SECRET>`. */

@@ -1,0 +1,72 @@
+---
+/** Pedidos: contadores, buscador y un botón por fila con el siguiente paso. */
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import OrdersTable from "../../../components/admin/OrdersTable.astro";
+import Pager from "../../../components/admin/Pager.astro";
+import Icon from "../../../components/ui/Icon.astro";
+import { plural } from "../../../lib/admin/format";
+import { openPanel, orNull, pageNumber } from "../../../lib/admin/panel";
+import { FILTER_LABELS, parseFilter } from "../../../lib/commerce/admin-orders";
+import type { AdminOrderFilter } from "../../../lib/commerce/orders-repo";
+import { getOrdersRepo } from "../../../lib/commerce/server";
+import { STORE_CONFIG } from "../../../lib/commerce/store-config";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const SIZE = 25;
+const params = Astro.url.searchParams;
+const query = (params.get("q") ?? "").trim().slice(0, 80);
+// Al buscar se mira en todos: quien llama por teléfono no sabe en qué pestaña está
+const filter: AdminOrderFilter = query ? "all" : parseFilter(params.get("filtro"));
+
+const [{ dashboard: d }, list] = await Promise.all([
+  panel.counts(),
+  orNull(async () => (await getOrdersRepo()).listOrdersForAdmin(filter, SIZE, (pageNumber(Astro.url) - 1) * SIZE, query)),
+]);
+
+const tab = (f: AdminOrderFilter, count?: number) => ({ f, count, href: f === "to_ship" ? "/admin/pedidos" : `/admin/pedidos?filtro=${f}` });
+const tabs = [
+  ...(d?.attention ? [tab("attention", d.attention)] : []),
+  tab("to_ship", d?.to_prepare), tab("transit", d?.in_transit), tab("pickup", d?.ready_pickup), tab("done"), tab("all"),
+];
+const kpis = d && [
+  { n: d.to_prepare, label: "Por preparar", tone: "r", href: "/admin/pedidos" },
+  { n: d.shipped_today, label: "Enviados hoy", tone: "", href: "/admin/pedidos?filtro=transit" },
+  { n: d.ready_pickup, label: "Para recoger", tone: "", href: "/admin/pedidos?filtro=pickup" },
+  { n: d.returns_open, label: "Cambios y devoluciones", tone: "a", href: "/admin/devoluciones" },
+  { n: d.low_stock, label: "Con stock bajo", tone: "a", href: "/admin/productos?filtro=low" },
+];
+const EMPTY: Partial<Record<AdminOrderFilter, [string, string]>> = {
+  to_ship: ["Nada por preparar", "Los pedidos pagados aparecen aquí solos."],
+  transit: ["Nada en camino", "Aquí verás lo que ya lleva el transportista."],
+  pickup: ["Nadie tiene que venir a recoger", "Aquí verás los pedidos listos en la tienda."],
+};
+const [emptyTitle, emptyText] = query ? [`Nada con «${query}»`, "Prueba con el número de pedido, el nombre, el email o el teléfono."] : EMPTY[filter] ?? ["No hay pedidos aquí", "Prueba en otra pestaña."];
+---
+
+<AdminLayout title="Pedidos" on="pedidos" panel={panel}>
+  <header class="ad-head">
+    <h1>Pedidos</h1>
+    <form class="ad-search" role="search"><Icon name="search" size={17} /><input type="search" name="q" value={query} aria-label="Buscar pedidos" placeholder="Pedido, nombre, email o teléfono" /><button>Buscar</button></form>
+  </header>
+
+  {!!d?.to_prepare && (
+    <div class="ad-now">
+      <Icon name="truck" size={22} />
+      <p>{STORE_CONFIG.courierPickup && <b>El transportista pasa a las {STORE_CONFIG.courierPickup}. </b>}{d.to_prepare === 1 ? "Queda" : "Quedan"} <b>{plural(d.to_prepare, "pedido", "pedidos")} por preparar</b>{d.ready_pickup > 0 && ` y ${plural(d.ready_pickup, "cliente", "clientes")} por venir a recoger`}.</p>
+      <a class="btn btn--dark btn--sm" href="/admin/pedidos/albaranes" target="_blank">{d.to_prepare === 1 ? "Imprimir el albarán" : `Imprimir los ${d.to_prepare} albaranes`}</a>
+    </div>
+  )}
+  {kpis && <div class="kpis">{kpis.map((k) => <a class={k.n && k.tone ? `is-${k.tone}` : ""} href={k.href}><b>{k.n}</b><span>{k.label}</span></a>)}</div>}
+
+  <section class="card ad-list">
+    <nav class="ad-tabs" aria-label="Estados">
+      {tabs.map((t) => <a href={t.href} aria-current={!query && t.f === filter ? "page" : undefined}>{FILTER_LABELS[t.f]} {t.count || ""}</a>)}
+      {query && <a href={Astro.url.pathname + Astro.url.search} aria-current="page">«{query}» {list?.total ?? 0}</a>}
+    </nav>
+    {list?.orders.length
+      ? <><OrdersTable orders={list.orders} /><Pager total={list.total} size={SIZE} /></>
+      : <p class="ad-empty"><b>{list ? emptyTitle : "No se pueden leer los pedidos"}</b>{list ? emptyText : "Comprueba la conexión con la base de datos."}</p>}
+  </section>
+</AdminLayout>

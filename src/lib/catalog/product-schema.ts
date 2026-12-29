@@ -2,6 +2,7 @@
 import type { EquipmentProduct, ProductReview } from "./types";
 import { AVAILABILITY_SCHEMA } from "./types";
 import { priceFrom } from "./equipment-mapper";
+import { isValidGtin } from "./gtin";
 import { STORE_CONFIG, isFreeShipping, type StoreConfig } from "../commerce/store-config";
 import { SITE, absoluteUrl } from "../site";
 
@@ -42,7 +43,7 @@ export function productSchema(p: EquipmentProduct, categoryName: string, reviews
     description: p.description || undefined,
     image: p.images.length ? p.images.map(absoluteUrl) : undefined,
     sku: p.sku ?? undefined,
-    gtin13: p.ean ?? undefined,
+    ...(isValidGtin(p.ean) && { gtin: p.ean }),
     mpn: p.model ?? undefined,
     brand: { "@type": "Brand", name: p.brand },
     category: categoryName,

@@ -316,6 +316,11 @@ export function createAftersalesRepo(rpc: RpcCaller) {
       return (((await rpc("get_order_invoices", { p_order_id: orderId })) as Json[] | null) ?? []).map(mapInvoice);
     },
 
+    /** Pedidos pagados que todavía no tienen ticket ni factura. */
+    async ordersWithoutInvoice(limit = 50): Promise<{ total: number; ids: string[] }> {
+      return (await rpc("orders_without_invoice", { p_limit: limit })) as { total: number; ids: string[] };
+    },
+
     async invoicesForAdmin(from: string, to: string, limit = 100, offset = 0): Promise<{ count: number; base: number; vat: number; total: number; invoices: Invoice[] }> {
       const r = (await rpc("admin_list_invoices", { p_from: from, p_to: to, p_limit: limit, p_offset: offset })) as Json;
       return { count: Number(r.count), base: num(r.base), vat: num(r.vat), total: num(r.total), invoices: ((r.invoices ?? []) as Json[]).map(mapInvoice) };

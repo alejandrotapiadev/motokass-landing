@@ -1,0 +1,25 @@
+---
+/** Ficha de un producto. */
+import AdminLayout from "../../../../layouts/AdminLayout.astro";
+import ProductEditor from "../../../../components/admin/ProductEditor";
+import { isUuid, openPanel, orNull } from "../../../../lib/admin/panel";
+import { getEditorData } from "../../../../lib/admin/products";
+import { getAllMotorcycles } from "../../../../lib/catalog/motorcycles";
+import { toForm } from "../../../../lib/catalog/product-form";
+import { getRpc } from "../../../../lib/db";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const { id } = Astro.params;
+const rpc = await getRpc();
+if (!rpc || !isUuid(id)) return Astro.redirect("/admin/productos", 303);
+const [row, data] = await Promise.all([orNull(() => rpc("admin_get_product", { p_id: id })), orNull(() => getEditorData(rpc, id))]);
+if (!row || !data) return Astro.redirect("/admin/productos", 303);
+const product = row as Record<string, unknown>;
+const models = getAllMotorcycles().map((m) => ({ slug: m.slug, name: m.name }));
+---
+
+<AdminLayout title={String(product.name)} on="productos" panel={panel}>
+  <ProductEditor client:load initial={toForm(product)} data={data} models={models} alerts={Number(product.alerts ?? 0)} />
+</AdminLayout>

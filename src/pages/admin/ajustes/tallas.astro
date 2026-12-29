@@ -1,0 +1,90 @@
+---
+/** Guías de tallas: la tabla oficial de cada marca, escrita una talla por línea. */
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import Icon from "../../../components/ui/Icon.astro";
+import { isUuid, openPanel, runAction } from "../../../lib/admin/panel";
+import { AUDIENCES, readGuide, sizesToText } from "../../../lib/admin/size-guide-form";
+import { getBrands } from "../../../lib/catalog/equipment";
+import { MEASURES, type SizeGuide } from "../../../lib/catalog/size-guides";
+import { clearSizeGuidesCache, mapGuide } from "../../../lib/catalog/size-guides-repo";
+import { getRpc, optionalRpc } from "../../../lib/db";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const HOME = "/admin/ajustes/tallas";
+if (Astro.request.method === "POST") {
+  let back = HOME;
+  const response = await runAction(Astro, async (form) => {
+    const rpc = await getRpc();
+    if (!rpc) return { ok: false, text: "Sin base de datos configurada." };
+    if (form.get("accion") === "borrar") {
+      const id = form.get("id")?.toString();
+      if (!isUuid(id)) return { ok: false, text: "Acción no válida." };
+      await rpc("admin_delete_size_guide", { p_id: id });
+      clearSizeGuidesCache();
+      return { ok: true, text: "Guía borrada." };
+    }
+    const read = readGuide(form);
+    if ("error" in read) {
+      back = Astro.url.pathname + Astro.url.search;
+      return { ok: false, text: read.error };
+    }
+    await rpc("admin_save_size_guide", { p: { ...read.guide, active: true } });
+    clearSizeGuidesCache();
+    return { ok: true, text: `Guía de ${read.guide.brand} guardada. Ya se ve en la web.` };
+  }, HOME);
+  response.headers.set("Location", back);
+  return response;
+}
+
+const [rows, brands] = await Promise.all([optionalRpc<Parameters<typeof mapGuide>[0][]>("list_size_guides", { p_only_active: false }), getBrands()]);
+const guides: SizeGuide[] = (rows ?? []).map(mapGuide);
+const editing = guides.find((g) => g.id === Astro.url.searchParams.get("editar"));
+const covered = new Set(guides.map((g) => g.brand.toLowerCase()));
+const without = brands.filter((b) => !covered.has(b.name.toLowerCase()));
+const kinds = Object.entries(MEASURES);
+---
+
+<AdminLayout title="Guías de tallas" on="ajustes" panel={panel}>
+  <p class="ad-back"><a href="/admin/ajustes"><Icon name="arrow-left" size={14} /> Ajustes</a></p>
+  <header class="ad-head"><h1>Guías de tallas</h1></header>
+  {without.length > 0 && <p class="notice notice--warn note"><b>Sin guía:</b> {without.map((b) => b.name).join(", ")}. En sus productos no se puede calcular la talla.</p>}
+
+  <div class="ad-cols">
+    <section class="card ad-list">
+      {guides.length ? (
+        <table class="ad-table ad-table--cards">
+          <thead><tr><th>Marca</th><th>Guía</th><th>Tallas</th><th><span class="sr-only">Editar</span></th></tr></thead>
+          <tbody>{guides.map((g) => <tr aria-current={g.id === editing?.id ? "true" : undefined}><td class="is-first"><b>{g.brand}</b><small>{AUDIENCES[g.audience]}</small></td><td class="is-first is-end-sm">{g.name}<small>Mide {g.measure}</small></td><td class="is-wide">{g.sizes.map((s) => s.size).join(", ")}</td><td><a class="btn btn--sm btn--outline" href={`${HOME}?editar=${g.id}#guia`}>Editar</a></td></tr>)}</tbody>
+        </table>
+      ) : <p class="ad-empty"><b>Todavía no hay ninguna guía</b>Copia la tabla de la web oficial de cada marca. No la calcules ni la redondees.</p>}
+    </section>
+
+    <section class="card" id="guia">
+      <h2>{editing ? "Editar la guía" : "Guía nueva"}{editing && <small><a class="link" href={HOME}>Hacer otra nueva</a></small>}</h2>
+      <form method="POST" class="ad-form">
+        <input type="hidden" name="id" value={editing?.id} />
+        <label class="field">Marca<input name="brand" list="marcas" value={editing?.brand} required maxlength="60" autocomplete="off" /></label>
+        <datalist id="marcas">{brands.map((b) => <option value={b.name}></option>)}</datalist>
+        <label class="field">Nombre de la guía<input name="name" value={editing?.name} required minlength="2" maxlength="80" placeholder="Cascos de adulto" /></label>
+        <div class="fields">
+          <label class="field">Qué se mide<select name="measure">{kinds.map(([k, m]) => <option value={k} selected={editing?.measure === k}>{m.title.split(":")[0]}</option>)}</select></label>
+          <label class="field">Para quién<select name="audience">{Object.entries(AUDIENCES).map(([k, v]) => <option value={k} selected={editing?.audience === k}>{v}</option>)}</select></label>
+        </div>
+        <label class="field">Tallas, una por línea<textarea name="sizes" rows="8" required placeholder={"S 55-56\nM 57-58\nL 59-60"}>{editing && sizesToText(editing.sizes)}</textarea><small>Medidas en centímetros. Entre paréntesis puedes poner una nota: 42 26,5 (US 9)</small></label>
+        <label class="field">De dónde sale la tabla<input name="source" value={editing?.source} required maxlength="300" placeholder="Web oficial de la marca, enero de 2027" /></label>
+        <label class="field">Nota para el cliente (opcional)<input name="notes" value={editing?.notes} maxlength="500" /></label>
+        <button class="btn btn--dark btn--sm">Guardar guía</button>
+      </form>
+      {editing && <form method="POST" class="del" data-confirm="¿Borrar esta guía? Los productos que la usan se quedan sin ella."><input type="hidden" name="id" value={editing.id} /><button class="link" name="accion" value="borrar">Borrar esta guía</button></form>}
+    </section>
+  </div>
+</AdminLayout>
+
+<style>
+.note { margin-bottom: 1.1rem; }
+textarea { font-variant-numeric: tabular-nums; }
+.del { margin-top: 1rem; font-size: .86rem; }
+tr[aria-current] td { background: #FBFBFA; }
+</style>

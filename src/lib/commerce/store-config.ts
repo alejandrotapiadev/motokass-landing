@@ -133,6 +133,8 @@ export interface StoreConfig {
   pickupInStore: boolean;
   pickup: PickupConfig;
   cutoff: CutoffConfig;
+  /** Hora a la que pasa el transportista ("17:30"). null = sin acordar: el panel no la enseña. */
+  courierPickup: string | null;
   promoCodesEnabled: boolean;
   maxQuantityPerLine: number;
   tax: TaxConfig;
@@ -187,6 +189,7 @@ export const STORE_CONFIG: StoreConfig = {
   pickupInStore: true,
   pickup: { readyBusinessDays: 1, holdDays: 10 },
   cutoff: { monThu: "13:00", fri: "12:00" },
+  courierPickup: null,
   promoCodesEnabled: false,
   maxQuantityPerLine: 10,
   tax: { pricesIncludeTax: true, rate: 0.21 },

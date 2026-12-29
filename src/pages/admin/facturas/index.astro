@@ -1,0 +1,88 @@
+---
+/** Facturas y tickets emitidos, con el resumen y el archivo para la gestoría. */
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import Pager from "../../../components/admin/Pager.astro";
+import Icon from "../../../components/ui/Icon.astro";
+import { plural, shortDay } from "../../../lib/admin/format";
+import { openPanel, orNull, pageNumber, runAction } from "../../../lib/admin/panel";
+import { quickPeriods, readPeriod } from "../../../lib/admin/periods";
+import { formatPrice } from "../../../lib/catalog/types";
+import { issuePendingInvoices } from "../../../lib/commerce/admin-actions";
+import { madridClock } from "../../../lib/commerce/delivery";
+import { invoicesReady } from "../../../lib/commerce/invoices";
+import { getAdminDeps, getAftersalesRepo } from "../../../lib/commerce/server";
+import { INVOICE_TITLE } from "../../../lib/pdf/invoice-pdf";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+if (Astro.request.method === "POST") return runAction(Astro, async () => issuePendingInvoices(await getAdminDeps(Astro.request)));
+
+const SIZE = 50;
+const today = madridClock().day;
+const period = readPeriod(Astro.url.searchParams, today);
+const [data, missing] = await Promise.all([
+  orNull(async () => (await getAftersalesRepo()).invoicesForAdmin(period.from, period.to, SIZE, (pageNumber(Astro.url) - 1) * SIZE)),
+  orNull(async () => (await getAftersalesRepo()).ordersWithoutInvoice(1)),
+]);
+const range = `desde=${period.from}&hasta=${period.to}`;
+const ready = invoicesReady();
+---
+
+<AdminLayout title="Facturas" on="facturas" panel={panel}>
+  <header class="ad-head"><h1>Facturas</h1>
+    {!!data?.count && <div class="ad-acts"><a class="btn btn--dark btn--sm" href={`/admin/facturas/csv?${range}`} download><Icon name="arrow-right" size={16} class="down" /> Bajar para la gestoría</a></div>}
+  </header>
+
+  {!ready && <p class="notice notice--warn note"><b>Todavía no se emiten facturas.</b> Faltan el nombre del titular o el régimen de IVA, que confirma tu gestoría. Los pedidos se guardan y las facturas se hacen después, todas de golpe. <a class="link" href="/admin/ajustes">Ver qué falta</a></p>}
+  {ready && !!missing?.total && (
+    <form method="POST" class="ad-now"><Icon name="doc" size={22} /><p>Hay <b>{plural(missing.total, "pedido pagado", "pedidos pagados")} sin factura.</b></p><button class="btn btn--dark btn--sm">Emitir las que faltan</button></form>
+  )}
+
+  <nav class="periods" aria-label="Periodo">
+    {quickPeriods(today).map((p) => <a class="pill" href={`?desde=${p.period.from}&hasta=${p.period.to}`} aria-current={p.period.from === period.from && p.period.to === period.to ? "true" : undefined}>{p.label}</a>)}
+    <form><label>Del <input class="input" type="date" name="desde" value={period.from} /></label><label>al <input class="input" type="date" name="hasta" value={period.to} /></label><button class="btn btn--sm btn--outline">Ver</button></form>
+  </nav>
+
+  {data && <div class="kpis">
+    <div><b>{data.count}</b><span>Facturas</span></div>
+    <div><b>{formatPrice(data.base)}</b><span>Base</span></div>
+    <div><b>{formatPrice(data.vat)}</b><span>IVA</span></div>
+    <div><b>{formatPrice(data.total)}</b><span>Total</span></div>
+  </div>}
+
+  <section class="card ad-list">
+    {data?.invoices.length ? (
+      <>
+        <table class="ad-table ad-table--cards">
+          <thead><tr><th>Número</th><th>Fecha</th><th>Pedido</th><th>Cliente</th><th class="is-end">Base</th><th class="is-end">IVA</th><th class="is-end">Total</th></tr></thead>
+          <tbody>
+            {data.invoices.map((f) => (
+              <tr>
+                <td class="is-first"><a class="link" href={`/admin/facturas/pdf?pedido=${f.orderId}&n=${encodeURIComponent(f.number)}`} target="_blank"><b>{f.number}</b></a><small>{INVOICE_TITLE[f.kind]}{f.refersNumber && ` · de ${f.refersNumber}`}</small></td>
+                <td class="is-first">{shortDay(f.issuedOn)}</td>
+                <td class="is-wide"><a href={`/admin/pedidos/${f.orderId}`}>{f.orderNumber}</a></td>
+                <td class="is-wide">{f.buyer ? <>{f.buyer.name}<small>{f.buyer.tax_id}</small></> : <span class="is-muted">Sin datos fiscales</span>}</td>
+                <td class="is-end" data-label="Base">{formatPrice(f.base)}</td>
+                <td class="is-end" data-label="IVA">{formatPrice(f.vatAmount)}</td>
+                <td class="is-end" data-label="Total"><b>{formatPrice(f.total)}</b></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <Pager total={data.count} size={SIZE} />
+      </>
+    ) : <p class="ad-empty"><b>{data ? "No hay facturas en estas fechas" : "No se pueden leer las facturas"}</b>{data ? "Se hacen solas cuando entra un pago." : "Comprueba la conexión con la base de datos."}</p>}
+  </section>
+</AdminLayout>
+
+<style>
+.note { margin-bottom: 1.1rem; }
+.down { transform: rotate(90deg); }
+.periods { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 1.1rem; }
+.periods .pill { background: #fff; border: 1px solid var(--line); padding: .5rem .9rem; }
+.periods .pill[aria-current] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.periods form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-left: auto; font-size: .88rem; }
+.periods label { display: flex; align-items: center; gap: .4rem; }
+.periods .input { width: auto; min-height: 38px; }
+@media (max-width: 760px) { .periods form { margin-left: 0; } .ad-table--cards td:last-child { text-align: right; } }
+</style>

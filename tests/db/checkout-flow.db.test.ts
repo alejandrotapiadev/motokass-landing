@@ -45,8 +45,11 @@ function fakeGateway() {
       const id = `cs_test_${g.created.length}`;
       return { id, url: `https://checkout.stripe.com/c/pay/${id}` };
     },
-    async refund(_pi: string, _cents: number, key: string) {
-      return { id: `re_${key}` };
+    async refund(_pi: string, cents: number, key: string) {
+      return { id: `re_${key}`, refundedCents: cents };
+    },
+    async paymentInfo() {
+      return { method: null, feeCents: null };
     },
     async recentActivity() {
       return { sessions: [], refunds: [] };

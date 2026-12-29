@@ -1,0 +1,108 @@
+---
+/** Opiniones de compradores: se leen, se publican y se contestan. */
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import Pager from "../../components/admin/Pager.astro";
+import Icon from "../../components/ui/Icon.astro";
+import { when } from "../../lib/admin/format";
+import { isUuid, openPanel, orNull, pageNumber, runAction } from "../../lib/admin/panel";
+import { clearEquipmentCache } from "../../lib/catalog/equipment";
+import { productUrl } from "../../lib/catalog/equipment-categories";
+import { getAftersalesRepo } from "../../lib/commerce/server";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+/** Los únicos motivos para no publicar. Una mala nota no es uno de ellos. */
+const REJECT = { insults: "Tiene insultos", personal_data: "Da datos personales", not_about_product: "No habla del producto", illegal: "Contiene algo ilegal" } as const;
+const TABS = { pending: "Por leer", published: "Publicadas", rejected: "No publicadas", all: "Todas" } as const;
+type Tab = keyof typeof TABS;
+
+if (Astro.request.method === "POST") {
+  return runAction(Astro, async (form) => {
+    const id = form.get("id")?.toString(), action = form.get("accion")?.toString();
+    const reason = form.get("motivo")?.toString() ?? "", reply = form.get("respuesta")?.toString().trim().slice(0, 1000) ?? "";
+    if (!isUuid(id)) return { ok: false, text: "Acción no válida." };
+    const repo = await getAftersalesRepo();
+    let text: string;
+    if (action === "publicar") {
+      await repo.moderateReview(id, "publish");
+      if (reply) await repo.moderateReview(id, "reply", null, reply);
+      text = "Opinión publicada.";
+    } else if (action === "rechazar") {
+      if (!(reason in REJECT)) return { ok: false, text: "Elige el motivo." };
+      await repo.moderateReview(id, "reject", reason);
+      text = "Opinión guardada sin publicar.";
+    } else if (action === "contestar") {
+      await repo.moderateReview(id, "reply", null, reply);
+      text = reply ? "Respuesta guardada." : "Respuesta borrada.";
+    } else return { ok: false, text: "Acción no válida." };
+    clearEquipmentCache();
+    return { ok: true, text };
+  });
+}
+
+const SIZE = 20;
+const wanted = Astro.url.searchParams.get("ver") ?? "";
+const tab: Tab = wanted in TABS ? (wanted as Tab) : "pending";
+const [{ dashboard: d }, list] = await Promise.all([
+  panel.counts(),
+  orNull(async () => (await getAftersalesRepo()).listReviews(tab, SIZE, (pageNumber(Astro.url) - 1) * SIZE)),
+]);
+const FIT = { small: "Talla pequeño", exact: "Talla justo", large: "Talla grande" };
+const STATUS = { pending: ["a", "Por leer"], published: ["v", "Publicada"], rejected: ["g", "No publicada"] } as const;
+---
+
+<AdminLayout title="Opiniones" on="opiniones" panel={panel}>
+  <header class="ad-head"><h1>Opiniones</h1></header>
+  <p class="notice notice--info note"><b>Se publican todas, también las malas.</b> Una mala nota no es motivo para esconderla: contéstala y cuenta cómo lo has arreglado. Solo no se publica lo que tenga insultos, datos personales, algo ilegal o que no hable del producto.</p>
+  <section class="card ad-list">
+    <nav class="ad-tabs" aria-label="Opiniones">
+      {(Object.keys(TABS) as Tab[]).map((t) => <a href={t === "pending" ? "/admin/opiniones" : `/admin/opiniones?ver=${t}`} aria-current={t === tab ? "page" : undefined}>{TABS[t]} {t === "pending" && (d?.reviews_pending || "")}</a>)}
+    </nav>
+    {list?.reviews.length ? (
+      <ul class="list">
+        {list.reviews.map((r) => (
+          <li>
+            <header><span class="stars" aria-label={`${r.rating} de 5`}>{"★".repeat(r.rating)}<i>{"★".repeat(5 - r.rating)}</i></span>{tab === "all" && <span class={`pill pill--${STATUS[r.status][0]}`}>{STATUS[r.status][1]}</span>}<span class="is-muted">{when(r.createdAt)}</span></header>
+            <p><a class="link" href={productUrl(r.productCategory, r.productSlug)} target="_blank"><b>{r.productBrand} · {r.productName}</b></a>{r.size && ` · talla ${r.size}`}{r.fit && ` · ${FIT[r.fit]}`}</p>
+            {r.title && <p><b>{r.title}</b></p>}
+            {r.body ? <p class="body">{r.body}</p> : !r.title && <p class="is-muted">Solo ha puesto la nota.</p>}
+            <p class="is-muted">{r.authorName} · pedido {r.orderNumber}{r.rejectReason && ` · ${REJECT[r.rejectReason as keyof typeof REJECT]}`}</p>
+            <form method="POST">
+              <input type="hidden" name="id" value={r.id} />
+              <label class="field">{r.reply ? "Tu respuesta" : "Contestar (opcional)"}<textarea name="respuesta" maxlength="1000" rows="2" placeholder="La leen todos los que miran el producto.">{r.reply}</textarea></label>
+              <div class="acts">
+                {r.status === "published"
+                  ? <button class="btn btn--sm btn--dark" name="accion" value="contestar">Guardar respuesta</button>
+                  : <button class="btn btn--sm btn--accent" name="accion" value="publicar">Publicar</button>}
+                {r.status !== "rejected" && (
+                  <details><summary class="link">No publicar</summary>
+                    <div class="no"><label class="field">Motivo<select name="motivo"><option value="">Elige uno</option>{Object.entries(REJECT).map(([k, v]) => <option value={k}>{v}</option>)}</select></label><button class="btn btn--sm btn--outline" name="accion" value="rechazar">No publicar</button></div>
+                  </details>
+                )}
+              </div>
+            </form>
+          </li>
+        ))}
+      </ul>
+    ) : <p class="ad-empty"><b>{list ? (tab === "pending" ? "No hay opiniones por leer" : "No hay ninguna") : "No se pueden leer las opiniones"}</b>{list ? "Se piden solas por email una semana después de cada entrega." : "Comprueba la conexión con la base de datos."}</p>}
+    {list && <Pager total={list.total} size={SIZE} />}
+  </section>
+</AdminLayout>
+
+<style>
+.note { margin-bottom: 1.1rem; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { padding: 1.2rem 1.35rem; border-bottom: 1px solid var(--line); display: grid; gap: .45rem; }
+.list li:last-child { border-bottom: 0; }
+.list header { display: flex; gap: .8rem; align-items: center; font-size: .86rem; }
+.list p { margin: 0; font-size: .94rem; line-height: 1.55; }
+.stars { color: var(--accent); font-size: 1.15rem; letter-spacing: .1em; }
+.stars i { color: #D6D7D4; font-style: normal; }
+.body { white-space: pre-line; max-width: 80ch; }
+.list form { display: grid; gap: .7rem; margin-top: .4rem; max-width: 640px; }
+.ad .list textarea { min-height: 64px; }
+.acts { display: flex; gap: .7rem 1.2rem; align-items: center; flex-wrap: wrap; }
+.no { display: flex; gap: .7rem; align-items: end; padding-top: .8rem; }
+summary { cursor: pointer; font-size: .88rem; }
+</style>

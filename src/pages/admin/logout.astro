@@ -1,4 +1,5 @@
 ---
-Astro.cookies.delete("admin_session", { path: "/admin" });
-return Astro.redirect("/admin");
+import { closeAdminSession } from "../../lib/adminSession";
+closeAdminSession(Astro.cookies);
+return Astro.redirect("/admin", 303);
 ---

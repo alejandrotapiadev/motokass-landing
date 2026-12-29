@@ -14,4 +14,7 @@ export function photoSrcSet(src: string): string | undefined {
   return SIZED.test(src) ? PHOTO_SIZES.map((w) => `${photoSrc(src, w)} ${w}w`).join(", ") : undefined;
 }
 
+/** Para emails y la página de pago: JPEG, porque Outlook no enseña WebP. El panel guarda una copia. */
+export const photoJpeg = (src: string): string => src.replace(SIZED, "$1-400.jpg");
+
 export const isCutout = (src: string) => /-t(-\d+)?\.(webp|png)$/.test(src);

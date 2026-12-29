@@ -7,7 +7,7 @@
  * la marca y el error hace que se reintente.
  */
 import { formatPrice } from "../catalog/types";
-import { photoSrc } from "../catalog/images";
+import { photoJpeg } from "../catalog/images";
 import { box, button, dataTable, h1, h2, layout, link, para, strong, type EmailAttachment, type EmailContent, type EmailMessage, type EmailSender } from "../email/layout";
 import { esc } from "../sanitize";
 import { SITE, directionsUrl } from "../site";
@@ -37,7 +37,7 @@ const units = (n: number) => `${n} ud.`;
 export function emailImage(src: string | null, siteUrl: string): string | null {
   if (!src) return null;
   try {
-    return new URL(photoSrc(src, 400), siteUrl).toString();
+    return new URL(photoJpeg(src), siteUrl).toString();
   } catch {
     return null;
   }
@@ -174,6 +174,37 @@ export function renderFulfillmentEmail(o: OrderRecord, links: EmailLinks = PUBLI
     };
   }
   return null;
+}
+
+/** Devolución de dinero hecha desde el pedido, sin una solicitud del cliente. */
+export function renderRefundEmail(o: OrderRecord, amount: number, links: EmailLinks = PUBLIC_LINKS, opts: { reason?: string | null; invoice?: boolean } = {}): EmailContent {
+  return {
+    subject: `Te hemos devuelto ${formatPrice(amount)} — ${SITE.name}`,
+    replyTo: SITE.email,
+    html: layout({
+      preview: `Pedido ${o.orderNumber}. Tu banco puede tardar unos días en reflejarlo.`,
+      ...customerFoot(o, links),
+      body: `${h1("Dinero devuelto")}
+        ${para(`Hemos devuelto ${strong(formatPrice(amount))} de tu pedido ${esc(o.orderNumber)} por el mismo medio con el que pagaste. Tu banco puede tardar unos días en reflejarlo.`)}
+        ${opts.reason ? para(`Nota de la tienda: ${esc(opts.reason)}`, true) : ""}
+        ${button(links.order(o.id), "Ver mi pedido")}
+        ${opts.invoice ? para("Te adjuntamos la factura rectificativa (PDF).", true) : ""}`,
+    }),
+  };
+}
+
+export function renderInvoiceEmail(o: OrderRecord, number: string, links: EmailLinks = PUBLIC_LINKS): EmailContent {
+  return {
+    subject: `Tu factura ${number} — ${SITE.name}`,
+    replyTo: SITE.email,
+    html: layout({
+      preview: `Pedido ${o.orderNumber}.`,
+      ...customerFoot(o, links),
+      body: `${h1("Aquí tienes tu factura")}
+        ${para(`Te adjuntamos la factura ${strong(number)} del pedido ${esc(o.orderNumber)} en PDF. También puedes bajarla cuando quieras desde tu pedido.`)}
+        ${button(links.order(o.id), "Ver mi pedido")}`,
+    }),
+  };
 }
 
 /** Una semana después de recibirlo: opinión y recordatorio del plazo de cambio. */

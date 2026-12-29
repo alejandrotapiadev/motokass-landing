@@ -1,0 +1,104 @@
+---
+/** Productos: publicados y borradores, con sus tallas y lo que les falta. */
+import AdminLayout from "../../../layouts/AdminLayout.astro";
+import Pager from "../../../components/admin/Pager.astro";
+import Icon from "../../../components/ui/Icon.astro";
+import { plural } from "../../../lib/admin/format";
+import { openPanel, orNull, pageNumber } from "../../../lib/admin/panel";
+import { getCategory } from "../../../lib/catalog/equipment-categories";
+import { photoSrc } from "../../../lib/catalog/images";
+import { missingText, toForm } from "../../../lib/catalog/product-form";
+import { compareSizes } from "../../../lib/catalog/sizes";
+import { getRpc } from "../../../lib/db";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const SIZE = 30;
+const TABS = { all: "Todos", published: "Publicados", draft: "Borradores", low: "Quedan pocas", out: "Agotados" } as const;
+type Tab = keyof typeof TABS;
+const params = Astro.url.searchParams;
+const query = (params.get("q") ?? "").trim().slice(0, 80);
+const wanted = params.get("filtro") ?? "";
+const tab: Tab = !query && wanted in TABS ? (wanted as Tab) : "all";
+
+type Row = Record<string, unknown> & { id: string; alerts?: number };
+const rpc = await getRpc();
+const [{ dashboard: d }, list] = await Promise.all([
+  panel.counts(),
+  rpc && (orNull(() => rpc("admin_list_products", { p_filter: tab, p_query: query || null, p_limit: SIZE, p_offset: (pageNumber(Astro.url) - 1) * SIZE })) as Promise<{ total: number; products: Row[] } | null>),
+]);
+const counts: Partial<Record<Tab, number>> = d ? { all: d.products_live + d.products_draft, published: d.products_live, draft: d.products_draft, low: d.low_stock } : {};
+
+const rows = (list?.products ?? []).map((p) => {
+  const form = toForm(p);
+  const units = form.variants.length ? form.variants : [form.single];
+  const total = units.reduce((n, u) => n + u.before, 0);
+  const bySize = new Map<string, number>();
+  for (const v of form.variants) bySize.set(v.size || v.color, (bySize.get(v.size || v.color) ?? 0) + v.before);
+  const state = !form.active ? { tone: "g", label: "Borrador" }
+    : total <= 0 ? { tone: "r", label: "Agotado" }
+    : units.some((u) => u.before <= Number(u.low)) ? { tone: "a", label: "Quedan pocas" }
+    : { tone: "v", label: "Publicado" };
+  const missing = missingText(form);
+  return { form, total, state, alerts: Number(p.alerts ?? 0), sizes: [...bySize].sort(([a], [b]) => compareSizes(a, b)), note: missing ? `Falta: ${missing}` : form.active ? "" : "Lista para publicar" };
+});
+---
+
+<AdminLayout title="Productos" on="productos" panel={panel}>
+  <header class="ad-head">
+    <h1>Productos</h1>
+    <form class="ad-search" role="search"><Icon name="search" size={17} /><input type="search" name="q" value={query} aria-label="Buscar productos" placeholder="Nombre, marca o código" /><button>Buscar</button></form>
+    <a class="btn btn--accent btn--sm" href="/admin/productos/nuevo"><Icon name="plus" size={16} /> Añadir producto</a>
+  </header>
+
+  <section class="card ad-list">
+    <nav class="ad-tabs" aria-label="Estados">
+      {(Object.keys(TABS) as Tab[]).map((t) => <a href={t === "all" ? "/admin/productos" : `/admin/productos?filtro=${t}`} aria-current={!query && t === tab ? "page" : undefined}>{TABS[t]} {counts[t] || ""}</a>)}
+      {query && <a href={Astro.url.pathname + Astro.url.search} aria-current="page">«{query}» {list?.total ?? 0}</a>}
+    </nav>
+    {rows.length ? (
+      <>
+        <table class="ad-table ad-table--cards">
+          <thead><tr><th>Producto</th><th>Unidades a la venta</th><th>Precio</th><th>Estado</th><th><span class="sr-only">Editar</span></th></tr></thead>
+          <tbody>
+            {rows.map(({ form: f, total, state, sizes, note, alerts }) => (
+              <tr>
+                <td class="is-wide">
+                  <div class="ad-table__img">
+                    {f.images[0] ? <img class="ad-thumb" src={photoSrc(f.images[0], 400)} alt="" loading="lazy" /> : <span class="ad-thumb"><Icon name={getCategory(f.category)?.icon ?? "camera"} size={22} /></span>}
+                    <div><a href={`/admin/productos/${f.id}`}><b>{f.name}</b></a><small>{f.brand} · {getCategory(f.category)?.name ?? f.category}</small></div>
+                  </div>
+                </td>
+                <td class="is-wide">
+                  {sizes.length ? <ul class="sizes">{sizes.map(([s, n]) => <li class={n > 0 ? "" : "is-out"}>{s} <b>{n}</b></li>)}</ul> : <b>{total}</b>}
+                  {alerts > 0 && <small>{plural(alerts, "persona espera", "personas esperan")} a que vuelva</small>}
+                </td>
+                <td class="price">{f.price ? <b>{f.price} €</b> : <span class="is-muted">Sin precio</span>}{f.compareAt && <small><s>{f.compareAt} €</s></small>}</td>
+                <td class="is-wide state"><span class={`pill pill--${state.tone}`}>{state.label}</span>{note && <small>{note}</small>}</td>
+                <td><a class="btn btn--sm btn--outline" href={`/admin/productos/${f.id}`}>Editar</a></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <Pager total={list!.total} size={SIZE} />
+      </>
+    ) : (
+      <div class="ad-empty">
+        {!list ? <><b>No se pueden leer los productos</b>Comprueba en Ajustes que la base de datos está al día.</>
+          : query ? <><b>Nada con «{query}»</b>Prueba con la marca, el nombre o el código de barras.</>
+          : tab !== "all" ? <><b>Ninguno aquí</b>Prueba en otra pestaña.</>
+          : <><b>Todavía no hay productos</b>Para el primero ten a mano cuatro fotos, las tallas con su código de barras y la etiqueta con el fabricante.</>}
+      </div>
+    )}
+  </section>
+</AdminLayout>
+
+<style>
+.sizes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; max-width: 340px; }
+.sizes li { border: 1px solid var(--line); border-radius: 4px; padding: .12rem .45rem; font-size: .82rem; color: var(--text-2); white-space: nowrap; }
+.sizes b { color: var(--text); }
+.sizes .is-out, .sizes .is-out b { color: #A3170F; border-color: #F0C4C1; }
+.price { white-space: nowrap; }
+.state { max-width: 300px; }
+</style>

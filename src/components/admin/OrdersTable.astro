@@ -1,0 +1,33 @@
+---
+/** Listado de pedidos: un solo botón por fila, el del siguiente paso. */
+import { when } from "../../lib/admin/format";
+import { formatPrice } from "../../lib/catalog/types";
+import { itemsText, rowState } from "../../lib/commerce/admin-orders";
+import type { OrderRecord } from "../../lib/commerce/orders-repo";
+
+interface Props {
+  orders: OrderRecord[];
+}
+
+const rows = Astro.props.orders.map((order) => ({ order, state: rowState(order), href: `/admin/pedidos/${order.id}` }));
+---
+
+<table class="ad-table ad-table--cards">
+  <thead><tr><th>Pedido</th><th>Cliente y destino</th><th>Artículos</th><th>Total</th><th>Estado</th><th><span class="sr-only">Siguiente paso</span></th></tr></thead>
+  <tbody>
+    {rows.map(({ order: o, state: s, href }) => (
+      <tr>
+        <td class="is-first"><a href={href}><b>{o.orderNumber}</b></a><small>{when(o.paidAt ?? o.createdAt)}</small></td>
+        <td class="is-wide">{o.customerName}<small>{o.deliveryMethod === "pickup" ? "Recoge en Ávila" : `${o.shippingAddress?.city ?? "—"}`}</small></td>
+        <td class="is-wide">{itemsText(o.items)}</td>
+        <td><b>{formatPrice(o.total)}</b></td>
+        <td class="is-first is-end-sm"><span class={`pill pill--${s.tone}`}>{s.label}</span>{s.note && <small>{s.note}</small>}</td>
+        <td>
+          {s.action === "Seguir" && o.trackingUrl
+            ? <a class="btn btn--sm btn--outline" href={o.trackingUrl} target="_blank" rel="noopener">Seguir</a>
+            : <a class:list={["btn btn--sm", s.urgent ? "btn--accent" : "btn--outline"]} href={href}>{s.action}</a>}
+        </td>
+      </tr>
+    ))}
+  </tbody>
+</table>

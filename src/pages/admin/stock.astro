@@ -1,0 +1,52 @@
+---
+/** Stock: el escáner, lo que se está acabando y los últimos movimientos. */
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import StockScanner from "../../components/admin/StockScanner";
+import { plural, when } from "../../lib/admin/format";
+import { openPanel, orNull } from "../../lib/admin/panel";
+import { STOCK_REASONS, type StockReason } from "../../lib/admin/stock";
+import { toForm } from "../../lib/catalog/product-form";
+import { getRpc } from "../../lib/db";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const LOW = 12;
+interface Movement { id: number; product_id: string; size: string | null; delta: number; stock_after: number; reason: StockReason; created_at: string; name: string }
+const rpc = await getRpc();
+const [low, moves] = await Promise.all([
+  rpc && (orNull(() => rpc("admin_list_products", { p_filter: "low", p_query: null, p_limit: LOW, p_offset: 0 })) as Promise<{ total: number; products: Record<string, unknown>[] } | null>),
+  rpc && (orNull(() => rpc("admin_stock_movements", { p_limit: 12 })) as Promise<Movement[] | null>),
+]);
+const short = (low?.products ?? []).map(toForm).map((f) => ({
+  id: f.id, name: f.name, brand: f.brand,
+  sizes: f.variants.length
+    ? f.variants.filter((v) => v.before <= Number(v.low)).map((v) => `${[f.colors.length > 1 && v.color, v.size].filter(Boolean).join(" ")}: ${v.before || "agotada"}`)
+    : [f.single.before ? plural(f.single.before, "unidad", "unidades") : "Agotado"],
+}));
+---
+
+<AdminLayout title="Stock" on="stock" panel={panel}>
+  <header class="ad-head"><h1>Stock</h1></header>
+  <div class="ad-cols">
+    <StockScanner client:load />
+    <div>
+      <section class="card">
+        <h2>Quedan pocas {!!low?.total && <small>{plural(low.total, "producto", "productos")}</small>}</h2>
+        {short.length ? <ul class="rows">{short.map((p) => <li><a href={`/admin/productos/${p.id}`}><b>{p.name}</b></a><small>{p.brand} · {p.sizes.join(" · ")}</small></li>)}</ul> : <p class="is-muted">Nada por debajo del aviso que pusiste en cada talla.</p>}
+        {(low?.total ?? 0) > LOW && <p class="ad-hint"><a class="link" href="/admin/productos?filtro=low">Ver todos</a></p>}
+      </section>
+      <section class="card">
+        <h2>Últimos movimientos</h2>
+        {moves?.length ? <ul class="rows">{moves.map((m) => <li><span class="move"><b class={m.delta > 0 ? "is-ok" : ""}>{m.delta > 0 ? `+${m.delta}` : m.delta}</b> {m.name}{m.size && ` · ${m.size}`}</span><small>{STOCK_REASONS[m.reason] ?? m.reason} · {when(m.created_at)} · quedan {m.stock_after}</small></li>)}</ul>
+          : <p class="is-muted">Aquí queda apuntado cada cambio de unidades hecho desde el panel.</p>}
+      </section>
+    </div>
+  </div>
+</AdminLayout>
+
+<style>
+.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; font-size: .9rem; line-height: 1.4; }
+.rows small { display: block; color: var(--text-2); font-size: .82rem; }
+.move b { display: inline-block; min-width: 2.2ch; }
+</style>

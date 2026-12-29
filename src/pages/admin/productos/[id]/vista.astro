@@ -1,0 +1,19 @@
+---
+/** Vista previa: la ficha tal como se verá en la tienda, sin publicarla. */
+import ProductPage from "../../../../components/commerce/ProductPage.astro";
+import { isUuid, openPanel, orNull } from "../../../../lib/admin/panel";
+import { getCategory } from "../../../../lib/catalog/equipment-categories";
+import { rowToEquipment, type EquipmentRow } from "../../../../lib/catalog/equipment-mapper";
+import { getRpc } from "../../../../lib/db";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const { id } = Astro.params;
+const rpc = await getRpc();
+const row = rpc && isUuid(id) ? ((await orNull(() => rpc("admin_get_product", { p_id: id }))) as (EquipmentRow & { variants: EquipmentRow["equipment_variants"] }) | null) : null;
+const category = row && getCategory(row.category);
+if (!row || !category) return Astro.redirect("/admin/productos", 303);
+---
+
+<ProductPage product={rowToEquipment({ ...row, equipment_variants: row.variants })} category={category} preview />
