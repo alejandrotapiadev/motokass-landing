@@ -206,7 +206,7 @@
   <div class="wrap">
     <span class="eyebrow">Documentación técnica · Tienda online</span>
     <h1>Pasarela de pago y pedidos</h1>
-    <p>Cómo funciona el checkout online de MOTOKASS con Stripe: desde el carrito hasta el pedido confirmado, la reserva de stock, el webhook, los emails y la seguridad. Incluye qué datos faltan del negocio, cómo probarlo en modo test y qué hacer antes de producción. Relacionado: <a href="arquitectura.html" style="color:#9dbcf0">arquitectura.html</a> · <a href="herramientas.html" style="color:#9dbcf0">herramientas.html</a> · versión texto: <a href="checkout-pagos.md" style="color:#9dbcf0">checkout-pagos.md</a>.</p>
+    <p>Cómo funciona el checkout online de MOTOKASS con Stripe: desde el carrito hasta el pedido confirmado, la reserva de stock, el webhook, los emails y la seguridad. Lo que viene después del pago (panel, devoluciones y facturas) y qué falta para abrir está en <a href="checkout-pagos.md" style="color:#9dbcf0">checkout-pagos.md</a>. Relacionado: <a href="arquitectura.html" style="color:#9dbcf0">arquitectura.html</a> · <a href="herramientas.html" style="color:#9dbcf0">herramientas.html</a>.</p>
     <div class="meta">
       <span>Stripe Checkout (alojado)</span><span>Supabase · PostgreSQL</span><span>Webhook firmado</span><span>Reserva atómica de stock</span><span>Resend</span><span>Zod</span>
     </div>
@@ -240,7 +240,7 @@
     <div class="sec-head">
       <span class="num">01</span>
       <h2>Estado actual</h2>
-      <p>El código está implementado y probado, pero el pago online está <strong>apagado</strong> por configuración. Hasta que se active, la web se comporta exactamente como antes.</p>
+      <p>El código está hecho y probado, pero el pago online está <strong>apagado</strong> por configuración. Hasta que se active, los pedidos se cierran por WhatsApp.</p>
     </div>
     <div class="status">
       <div class="dot" aria-hidden="true"></div>
@@ -251,11 +251,11 @@
     </div>
     <div class="grid g4" style="margin-top:16px">
       <div class="card"><span class="tag t-warn">store-config.ts</span><h3><code>onlinePaymentEnabled</code></h3><p>Interruptor general de la venta online. Hoy <code>false</code>.</p></div>
-      <div class="card"><span class="tag t-warn">store-config.ts</span><h3><code>legalTermsReviewed</code></h3><p><code>true</code> solo cuando <code>/condiciones-venta</code> no tenga ningún «PENDIENTE». Hoy <code>false</code>.</p></div>
-      <div class="card"><span class="tag t-warn">store-config.ts</span><h3>Método de entrega</h3><p>Hace falta <code>shipping</code> configurado o <code>pickupInStore: true</code>. Hoy ninguno.</p></div>
-      <div class="card"><span class="tag t-brand">Entorno</span><h3>Claves y BD</h3><p><code>STRIPE_SECRET_KEY</code>, <code>STRIPE_WEBHOOK_SECRET</code> y Supabase configurados en el servidor.</p></div>
+      <div class="card"><span class="tag t-warn">store-config.ts</span><h3><code>legalTermsReviewed</code></h3><p><code>true</code> cuando un abogado haya revisado <code>/condiciones-venta</code>. Hoy <code>false</code>.</p></div>
+      <div class="card"><span class="tag t-warn">store-config.ts</span><h3>Método de entrega</h3><p>Envío o recogida. Ya están los dos: envío a la Península y recogida en Ávila.</p></div>
+      <div class="card"><span class="tag t-brand">Entorno</span><h3>Claves y BD</h3><p><code>STRIPE_SECRET_KEY</code>, <code>STRIPE_WEBHOOK_SECRET</code> y Supabase. La web publicada solo admite la clave real, y una preview solo la de pruebas.</p></div>
     </div>
-    <p class="note">La comprobación completa está en <code>isOnlineCheckoutReady()</code> (<code>src/lib/commerce/server.ts</code>). Se evalúa en el servidor y se pasa al carrito como prop: el navegador nunca decide si se puede cobrar.</p>
+    <p class="note">La comprobación completa está en <code>isOnlineCheckoutReady()</code> (<code>src/lib/commerce/readiness.ts</code>). Se evalúa en el servidor y se pasa al carrito como prop: el navegador nunca decide si se puede cobrar.</p>
   </div>
 </section>
 
@@ -387,7 +387,7 @@
     <div class="grid g3">
       <div class="card"><span class="tag t-brand">Evento</span><h3><code>checkout.session.expired</code></h3><p>Stripe avisa de que la sesión caducó → se libera el stock.</p></div>
       <div class="card"><span class="tag t-brand">Oportunista</span><h3>En cada checkout</h3><p><code>release_expired_reservations()</code> limpia las reservas vencidas antes de crear un pedido nuevo.</p></div>
-      <div class="card"><span class="tag t-brand">Cron diario</span><h3><code>/api/cron/liberar-reservas</code></h3><p>Cada día a las 04:00 UTC, con 10 min de margen, por si no llegó el webhook.</p></div>
+      <div class="card"><span class="tag t-brand">Cron diario</span><h3><code>/api/cron/noche</code></h3><p>Cada día a las 04:00 UTC suelta las reservas vencidas y compara los cobros de Stripe con los pedidos, por si no llegó el webhook.</p></div>
       <div class="card"><span class="tag t-brand">Botón «atrás»</span><h3>Reintento del cliente</h3><p>Si vuelve desde Stripe con el botón del navegador y reintenta, el pedido anterior se cancela primero (<code>sessionStorage</code>) para no bloquear su propio stock.</p></div>
       <div class="card"><span class="tag t-warn">Cobro tardío</span><h3>Pago tras liberar</h3><p>Se intenta reservar de nuevo. Si ya no hay stock, el pedido queda <code>requires_attention</code> y la tienda recibe el email con «[REVISAR]».</p></div>
       <div class="card"><span class="tag t-warn">Reembolsos</span><h3>No reponen stock</h3><p>Es intencionado: hay que revisar el producto devuelto antes de volver a venderlo.</p></div>
@@ -593,7 +593,8 @@
       <p>En rojo, lo nuevo. La lógica crítica está separada de las rutas y recibe sus dependencias inyectadas, por eso se puede probar sin red.</p>
     </div>
     <div class="folders">
-<pre><span class="n">supabase/migrations/20260929_orders.sql</span>   <span class="c"># tablas, triggers, RLS y funciones</span>
+<pre><span class="n">supabase/migrations/20260929_orders.sql</span>          <span class="c"># tablas, triggers, RLS y funciones</span>
+<span class="n">supabase/migrations/20261229_posventa_2027.sql</span>   <span class="c"># panel, devoluciones, facturas, opiniones</span>
 src/
 ├─ lib/commerce/
 │  ├─ store-config.ts        <span class="c"># + tax, countries, manualOrderEnabled, legalTermsReviewed…</span>
@@ -605,13 +606,17 @@ src/
 │  ├─ <span class="n">stripe-checkout.ts</span>     <span class="c"># construcción de la sesión + adaptador del SDK</span>
 │  ├─ <span class="n">stripe-webhook.ts</span>      <span class="c"># procesamiento de eventos</span>
 │  ├─ <span class="n">order-emails.ts</span>        <span class="c"># plantillas + envío idempotente</span>
+│  ├─ <span class="n">readiness.ts</span>           <span class="c"># si se puede cobrar en este entorno</span>
+│  ├─ <span class="n">admin-*.ts · returns.ts</span> <span class="c"># acciones del panel, cambios y devoluciones</span>
+│  ├─ <span class="n">invoices.ts</span>            <span class="c"># facturas y rectificativas</span>
+│  ├─ <span class="n">daily-tasks.ts</span>         <span class="c"># tareas de la noche y de la mañana</span>
 │  ├─ <span class="n">pending-order.ts</span>       <span class="c"># último intento en sessionStorage</span>
 │  └─ <span class="n">server.ts</span>              <span class="c"># env, Stripe, Supabase, Resend, utilidades HTTP</span>
 ├─ pages/
 │  ├─ api/<span class="n">checkout/</span>index.ts · quote.ts · cancel.ts
 │  ├─ api/<span class="n">orders/status.ts</span>
 │  ├─ api/<span class="n">webhooks/stripe.ts</span>
-│  ├─ api/cron/<span class="n">liberar-reservas.ts</span>
+│  ├─ api/cron/<span class="n">noche.ts · dia.ts</span>
 │  ├─ <span class="n">checkout/</span>index.astro · success.astro · cancel.astro
 │  ├─ <span class="n">condiciones-venta.astro</span>
 │  └─ carrito.astro · privacidad.astro   <span class="c"># modificados</span>
@@ -635,29 +640,24 @@ tests/
       <h2>Configuración</h2>
       <p>Regla del proyecto: nada comercial se inventa. Lo que no esté confirmado por MOTOKASS queda en <code>null</code>/<code>false</code> y la web no lo muestra.</p>
     </div>
-    <h3 class="sub">Datos que debe aportar el negocio · <code>src/lib/commerce/store-config.ts</code></h3>
+    <h3 class="sub">Lo que falta por confirmar · <code>src/lib/commerce/store-config.ts</code></h3>
+    <p>Ya están puestos el envío (4,95 €, gratis desde 99 €, solo Península), la recogida en Ávila, los 30 días para cambios y devoluciones, el IVA del 21 % y los métodos de pago.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Campo</th><th>Hoy</th><th>Qué hace falta</th></tr></thead>
         <tbody>
-          <tr><td class="mono">shipping</td><td><code>null</code></td><td>Coste fijo, envío gratis desde, plazo, zonas y países (<code>countries: ["ES"]</code>). O dejarlo en <code>null</code> si solo hay recogida.</td></tr>
-          <tr><td class="mono">pickupInStore</td><td><code>false</code></td><td>¿Se puede recoger en la tienda de Ávila?</td></tr>
-          <tr><td class="mono">tax.rate</td><td><code>null</code></td><td>Tipo de IVA a desglosar (p. ej. <code>0.21</code>). Hoy los precios se muestran «IVA incluido» sin desglose.</td></tr>
-          <tr><td class="mono">returns</td><td><code>null</code></td><td>Días, si son gratis y el detalle de la política de devoluciones.</td></tr>
-          <tr><td class="mono">paymentMethods</td><td><code>[]</code></td><td>Métodos activados en Stripe (solo texto informativo).</td></tr>
-          <tr><td class="mono">manualOrderEnabled</td><td><code>true</code></td><td>Mantener WhatsApp como alternativa al pago online.</td></tr>
-          <tr><td class="mono">legalTermsReviewed</td><td><code>false</code></td><td><code>true</code> cuando <code>/condiciones-venta</code> esté completa y revisada.</td></tr>
-          <tr><td class="mono">onlinePaymentEnabled</td><td><code>false</code></td><td><code>true</code> para activar la venta online.</td></tr>
+          <tr><td class="mono">invoices.vatRegime</td><td><code>null</code></td><td>Régimen de IVA. Lo dice la gestoría; hasta entonces no se emiten facturas.</td></tr>
+          <tr><td class="mono">legalTermsReviewed</td><td><code>false</code></td><td><code>true</code> cuando un abogado haya revisado <code>/condiciones-venta</code>.</td></tr>
+          <tr><td class="mono">onlinePaymentEnabled</td><td><code>false</code></td><td><code>true</code> para poder pagar en la web. Es lo último.</td></tr>
+          <tr><td class="mono">courierPickup</td><td><code>null</code></td><td>Hora a la que pasa el transportista, si se acuerda una fija.</td></tr>
+          <tr><td class="mono">motorcycleReservation</td><td>apagada</td><td>Confirmar los 300 €, los 15 días y qué pasa con la señal si el cliente se echa atrás.</td></tr>
         </tbody>
       </table>
     </div>
 
     <h3 class="sub">Legal</h3>
-    <div class="grid g2">
-      <div class="card"><span class="tag t-warn">/condiciones-venta</span><h3>Bloques «PENDIENTE» (con asesor)</h3><ul><li>Datos registrales adicionales</li><li>Derecho de desistimiento: plazo, procedimiento, formulario, costes y excepciones</li><li>Garantía legal</li><li>Reclamaciones y resolución de conflictos</li><li>Legislación y fuero · fecha de publicación</li></ul></div>
-      <div class="card"><span class="tag t-warn">/privacidad</span><h3>Compras online</h3><ul><li>Las filas de compras online, Stripe y base jurídica aparecen solas al activar la venta.</li><li>Falta el <strong>plazo de conservación</strong> de los datos de pedidos.</li></ul></div>
-    </div>
-    <p class="note warn">Los textos preparados no son asesoramiento jurídico. Mientras <code>legalTermsReviewed</code> sea <code>false</code>, la página de condiciones se marca como «Documento en preparación» y no se indexa.</p>
+    <p>Los textos están completos en <code>src/lib/legal/</code> y toman los datos de la configuración. Falta el nombre completo del titular (<code>SITE.legalName</code>) y que los revise un abogado.</p>
+    <p class="note warn">Mientras <code>legalTermsReviewed</code> sea <code>false</code>, la página de condiciones sale marcada como borrador y no se indexa. Si cambia el texto, cambia también <code>termsVersion</code>: cada pedido guarda la versión aceptada.</p>
 
     <h3 class="sub">Variables de entorno (solo servidor)</h3>
     <div class="table-wrap">
@@ -669,6 +669,8 @@ tests/
           <tr><td class="mono">SITE_URL</td><td>producción</td><td>URL de vuelta desde Stripe. Si está vacía, se usa el origen de la petición (útil en previews).</td></tr>
           <tr><td class="mono">STORE_ORDERS_EMAIL</td><td>no</td><td>Buzón que recibe los pedidos nuevos (si no, <code>TALLER_EMAIL</code>).</td></tr>
           <tr><td class="mono">CRON_SECRET</td><td>sí</td><td>Protege <code>/api/cron/*</code>.</td></tr>
+          <tr><td class="mono">ORDER_LINK_SECRET</td><td>recomendada</td><td>Firma los enlaces a «Mi pedido». Mejor ponerla antes de abrir y no cambiarla.</td></tr>
+          <tr><td class="mono">TEST_DATABASE</td><td>solo en previews</td><td><code>true</code> si esa preview usa una base de datos de pruebas. Sin ella no se puede pagar.</td></tr>
           <tr><td class="mono">SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY</td><td>sí</td><td>Ya existían.</td></tr>
           <tr><td class="mono">RESEND_API_KEY · RESEND_FROM · TALLER_EMAIL</td><td>sí</td><td>Ya existían.</td></tr>
         </tbody>
@@ -687,16 +689,12 @@ tests/
       <p>Nunca con claves ni datos reales. Usa un proyecto de Supabase de pruebas.</p>
     </div>
     <ol class="numbered">
-      <li><b>Base de datos de pruebas</b><p>Aplica <code>20260928_equipment.sql</code> y <code>20260929_orders.sql</code> y crea un producto con stock (los productos de demostración de desarrollo no existen en la BD y no se pueden comprar).</p></li>
-      <li><b>Configuración local (sin hacer commit)</b><p>En <code>.env</code>, claves <code>sk_test_</code>. En <code>store-config.ts</code>: <code>onlinePaymentEnabled: true</code>, <code>legalTermsReviewed: true</code>, <code>pickupInStore: true</code> (o un <code>shipping</code> de prueba).</p></li>
+      <li><b>Base de datos de pruebas</b><p>Ejecuta todas las migraciones, por orden de fecha, y crea un producto con stock en <code>/admin/productos</code> (los de demostración no se pueden comprar).</p></li>
+      <li><b>Configuración local (sin hacer commit)</b><p>En <code>.env</code>, claves <code>sk_test_</code>. En <code>store-config.ts</code>, <code>onlinePaymentEnabled: true</code> y <code>legalTermsReviewed: true</code>.</p></li>
       <li><b>Arrancar y reenviar webhooks</b><p>Copia el <code>whsec_…</code> que imprime <code>stripe listen</code> en <code>STRIPE_WEBHOOK_SECRET</code> y reinicia el servidor.</p></li>
     </ol>
     <div class="terminal" style="margin-top:12px">
-<pre><span class="c">-- 1. producto de prueba (SQL Editor de Supabase)</span>
-INSERT INTO equipment_products (slug, sku, brand, name, category, price, stock)
-VALUES ('casco-test', 'TEST-1', 'Test', 'Casco de prueba', 'cascos', 25.00, 2);
-
-<span class="c"># 3. terminal 1</span>
+<pre><span class="c"># 3. terminal 1</span>
 <span class="p">$</span> npm run dev
 <span class="c"># 3. terminal 2</span>
 <span class="p">$</span> stripe listen --forward-to localhost:4321/api/webhooks/stripe
@@ -723,7 +721,7 @@ VALUES ('casco-test', 'TEST-1', 'Test', 'Casco de prueba', 'cascos', 25.00, 2);
       </table>
     </div>
 
-    <h3 class="sub">Tests automáticos (186 en verde)</h3>
+    <h3 class="sub">Qué cubren los tests automáticos</h3>
     <ul class="checklist done">
       <li><b>Carrito:</b> producto válido, cantidad válida e inválida, líneas duplicadas.</li>
       <li><b>Checkout:</b> precio manipulado, producto inexistente, desactivado o sin stock, cantidad superior al stock, país no admitido, Stripe caído (el stock vuelve), doble envío.</li>
@@ -743,17 +741,18 @@ VALUES ('casco-test', 'TEST-1', 'Test', 'Casco de prueba', 'cascos', 25.00, 2);
     <div class="sec-head">
       <span class="num">12</span>
       <h2>Paso a producción</h2>
-      <p>El sistema no está listo para producción hasta completar los datos del negocio. El código sí lo está.</p>
+      <p>El código está listo. Falta lo que depende del negocio.</p>
     </div>
     <ul class="checklist">
-      <li>Ejecutar <code>20260929_orders.sql</code> en el Supabase de producción.</li>
-      <li>Cuenta de Stripe verificada (datos fiscales y bancarios) y métodos de pago activados.</li>
-      <li>Variables en Vercel (Production): <code>STRIPE_SECRET_KEY</code> live, <code>SITE_URL=https://motokass.com</code>, <code>CRON_SECRET</code>, <code>STORE_ORDERS_EMAIL</code>.</li>
-      <li>Stripe (live) → Webhooks → endpoint <code>https://motokass.com/api/webhooks/stripe</code> con los 6 eventos de la sección 7 → copiar su <code>whsec_…</code> a <code>STRIPE_WEBHOOK_SECRET</code>.</li>
-      <li>Completar envíos, recogida, IVA y devoluciones en <code>store-config.ts</code>.</li>
-      <li>Completar los «PENDIENTE» de <code>/condiciones-venta</code> y el plazo de conservación en <code>/privacidad</code>, y marcar <code>legalTermsReviewed: true</code>.</li>
+      <li>Aplicar en Supabase, por orden de fecha, las migraciones que falten. <code>/admin/ajustes</code> dice cuáles.</li>
+      <li>Completar <code>SITE.legalName</code> e <code>invoices.vatRegime</code>.</li>
+      <li>Revisión legal, y después <code>legalTermsReviewed: true</code>.</li>
+      <li>Cuenta de Stripe verificada (datos fiscales y bancarios), con Bizum activado.</li>
+      <li>En Vercel, marcar «Enable access to System Environment Variables»: sin eso la web no sabe si es la publicada y no cobra.</li>
+      <li>Variables en Vercel (Production): <code>STRIPE_SECRET_KEY</code> real, <code>SITE_URL=https://www.motokass.com</code>, <code>CRON_SECRET</code>, <code>STORE_ORDERS_EMAIL</code> y <code>ORDER_LINK_SECRET</code>.</li>
+      <li>Stripe → Webhooks → <code>https://www.motokass.com/api/webhooks/stripe</code>, <strong>con www</strong>, con los 6 eventos de la sección 7. Copiar su <code>whsec_…</code> a <code>STRIPE_WEBHOOK_SECRET</code>.</li>
       <li>Activar <code>onlinePaymentEnabled: true</code> y desplegar.</li>
-      <li>Hacer un pedido real de importe bajo, comprobar emails, stock y panel, y reembolsarlo.</li>
+      <li>Hacer una compra real pequeña, comprobar emails, stock y panel, y devolverla.</li>
     </ul>
   </div>
 </section>
@@ -763,14 +762,13 @@ VALUES ('casco-test', 'TEST-1', 'Test', 'Casco de prueba', 'cascos', 25.00, 2);
   <div class="wrap">
     <div class="sec-head">
       <span class="num">13</span>
-      <h2>Fuera de alcance y deuda técnica</h2>
-      <p>Lo que no se ha construido todavía y los problemas detectados durante la auditoría.</p>
+      <h2>Lo que no incluye</h2>
     </div>
     <div class="grid g2">
-      <div class="card"><span class="tag t-brand">Siguiente fase</span><h3>Backoffice de pedidos</h3><p>Hoy los pedidos se gestionan con los emails y el Table Editor de Supabase. Faltaría:</p><ul><li><code>/admin/pedidos</code>: listado y detalle</li><li>Cambiar <code>fulfillment_status</code> (el trigger ya valida las transiciones)</li><li>Reembolsos desde el panel vía API de Stripe</li><li>Reposición manual de stock en devoluciones</li></ul></div>
-      <div class="card"><span class="tag t-brand">Siguiente fase</span><h3>Otras funciones</h3><ul><li>Códigos promocionales: <code>discount_amount</code> ya existe, falta validar los códigos en el servidor</li><li>Stripe Tax y facturas</li><li>Límite de peticiones global (hoy en memoria por instancia)</li></ul></div>
-      <div class="card"><span class="tag t-accent">Encontrado</span><h3>Cron del blog</h3><p><code>/api/cron/generar-post</code> solo acepta <code>POST</code>, pero Vercel Cron llama con <code>GET</code>: probablemente el post semanal no se está generando.</p></div>
-      <div class="card"><span class="tag t-accent">Encontrado</span><h3>Errores de tipos previos</h3><p><code>api/chat.ts</code> usa <code>maxTokens</code> (en AI SDK v6 es <code>maxOutputTokens</code>) y hay una comparación number/string en <code>tests/unit/filtros.test.ts</code>. Son los 2 errores que da <code>astro check</code>.</p></div>
+      <div class="card"><h3>Etiquetas del transportista</h3><p>Se hacen en su web. En el panel se apunta el seguimiento y el cliente recibe el aviso.</p></div>
+      <div class="card"><h3>Códigos promocionales y pago a plazos</h3><p><code>discount_amount</code> existe, pero falta validar los códigos en el servidor.</p></div>
+      <div class="card"><h3>Límite de peticiones compartido</h3><p>Hoy cada servidor lleva su propia cuenta en memoria.</p></div>
+      <div class="card"><h3>Factura de la señal de una moto</h3><p>La reserva está hecha y apagada. Cómo se factura ese anticipo lo tiene que decir la gestoría.</p></div>
     </div>
   </div>
 </section>
@@ -778,7 +776,7 @@ VALUES ('casco-test', 'TEST-1', 'Test', 'Casco de prueba', 'cascos', 25.00, 2);
 </main>
 
 <footer class="bottom">
-  <div class="wrap">MOTOKASS · Documentación de la pasarela de pago (Stripe) · septiembre 2026</div>
+  <div class="wrap">MOTOKASS · Documentación de la pasarela de pago (Stripe) · diciembre 2026</div>
 </footer>
 
 <script>

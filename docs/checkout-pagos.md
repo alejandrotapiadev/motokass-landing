@@ -1,165 +1,178 @@
-# Checkout y pagos online (Stripe)
+# Tienda online: pagos, pedidos y posventa
 
-Estado: **código implementado y probado en local, pago online DESACTIVADO** hasta que el
-negocio complete la configuración (ver «Configuración pendiente»). Mientras tanto la web
-funciona exactamente igual que antes: el carrito envía el pedido por WhatsApp.
+Estado: **todo el código está hecho y probado, y el pago online está apagado.** Mientras lo
+esté, el carrito manda el pedido por WhatsApp. `/admin/ajustes` («Listo para abrir») dice en
+cada momento qué falta para encenderlo.
 
-## Flujo
+## Qué falta para abrir
+
+Lo que no es código, en este orden:
+
+1. **Base de datos.** Aplicar en Supabase las migraciones pendientes, por orden de fecha:
+   `20261228_catalogo_2027.sql`, `20261229_posventa_2027.sql` y `20261230_segunda_etapa.sql`.
+2. **Datos legales.** Nombre completo del titular (`SITE.legalName` en `src/lib/site.ts`) y
+   régimen de IVA (`invoices.vatRegime`, lo dice la gestoría). Sin los dos no se emiten
+   facturas; al completarlos, cada compra lleva la suya y las que falten se hacen con un
+   botón en `/admin/facturas`.
+3. **Revisión legal** de `/condiciones-venta`, `/privacidad` y `/aviso-legal`. Después,
+   `legalTermsReviewed: true`. Si el texto cambia, cambia también `termsVersion`: cada pedido
+   guarda la versión que aceptó el cliente.
+4. **Stripe**: cuenta verificada, Bizum activado y las variables de entorno de abajo.
+5. **Productos**: 30 o más publicados, con sus tablas de tallas (`/admin/ajustes/tallas`).
+6. **El interruptor**, lo último: `onlinePaymentEnabled: true`. Después, una compra real
+   pequeña y su devolución.
+
+Todo lo comercial (envío, plazos, devoluciones, hora límite) está en
+`src/lib/commerce/store-config.ts`. De ahí lo leen la web, los emails, las condiciones de
+venta y el asistente: se cambia en un solo sitio.
+
+## De la compra a la entrega
 
 ```
-Carrito (/carrito)
-  └─ «Tramitar pedido» ─► /checkout  (datos, entrega, notas, aceptar condiciones)
-        │  POST /api/checkout/quote   → precios/stock/envío reales (solo lectura)
-        │  POST /api/checkout         → valida en servidor, crea pedido `pending`,
-        │                               RESERVA stock (atómico) y crea la sesión Stripe
-        ▼
-  Stripe Checkout (alojado por Stripe: la tarjeta nunca pasa por nuestro servidor)
-        ├─ paga ───────► /checkout/success?order=…&t=…  (consulta estado con sondeo limitado)
-        └─ cancela ────► /checkout/cancel?order=…&t=…   (expira la sesión y libera el stock)
-
-Stripe ──► POST /api/webhooks/stripe  (firma verificada, idempotente)
-        checkout.session.completed (paid)        → pedido `paid` + emails cliente/tienda
-        checkout.session.completed (unpaid)      → pago asíncrono en curso (reserva mantenida)
-        checkout.session.async_payment_succeeded → pedido `paid` + emails
-        checkout.session.async_payment_failed    → pedido `cancelled` / `failed`, libera stock
-        checkout.session.expired                 → pedido `cancelled`, libera stock
-        payment_intent.payment_failed            → solo se registra (el cliente puede reintentar)
-        charge.refunded                          → `partially_refunded` / `refunded`
+Carrito ─► /checkout (una página: datos, entrega, montaje opcional y condiciones)
+             │ POST /api/checkout/quote   precios, stock y envío reales (solo lectura)
+             │ POST /api/checkout         crea el pedido, RESERVA el stock y abre Stripe
+             ▼
+           Stripe Checkout (la tarjeta nunca pasa por nuestro servidor)
+             ├─ paga ────► /checkout/success   consulta el estado, no confirma nada
+             └─ cancela ─► /checkout/cancel    cierra la sesión y devuelve el stock
+             ▼
+           POST /api/webhooks/stripe   la única fuente de verdad del pago
+             ▼
+           Emails (con las condiciones y la factura en PDF) ─► /admin/pedidos
+             comprobar ─► embalar ─► etiqueta y aviso ─► entregado
+             ▼
+           /mi-pedido: seguimiento, factura, cambiar la dirección, cambiar talla o devolver
 ```
 
-La página de éxito **no** confirma nada: muestra lo que haya fijado el webhook.
+- **Mi pedido** se abre con el enlace de los emails, o con el número de pedido y el email.
+- **Cambiar o devolver** (`/mi-pedido/cambios`): 30 días. **Desistir** (`/desistir`): sin
+  iniciar sesión y con acuse de recibo por email.
+- **Devoluciones** en `/admin/devoluciones`: al recibirlo se revisa, se decide si vuelve a la
+  venta y se devuelve el dinero con el mismo método de pago.
+- **Montaje al comprar**: crea la cita del taller cuando el pago se confirma.
+- **Carrito guardado**: se manda por email si el cliente lo pide; un solo recordatorio, con
+  baja en un clic.
 
-## Stock: estrategia elegida
+## Stock
 
-**Reserva al crear el checkout** (`create_checkout_order`): en una sola transacción se
-bloquean las filas, se comprueba precio/estado y se descuenta el stock con
-`UPDATE … SET stock = stock - n WHERE id = … AND stock >= n`. Si una línea falla se revierte
-todo. Dos compradores de la última unidad: solo uno consigue la reserva; el otro recibe
-«La cantidad solicitada supera el stock disponible» **antes** de pagar.
+**Se reserva al empezar a pagar**, dentro de una transacción (`create_checkout_order`): se
+bloquean las filas y se resta con `WHERE stock >= n`. Si falla una línea, se deshace todo. Dos
+personas con la última unidad: solo una llega a pagar.
 
-- La reserva dura `checkoutReservationMinutes` (30, el mínimo de Stripe); la sesión de Stripe
-  caduca 1 min después.
-- Se libera (una sola vez, flag `stock_reserved`) si el pago falla, la sesión expira, el
-  cliente cancela o vuelve atrás y reintenta.
-- Red de seguridad: `release_expired_reservations()` se ejecuta en cada checkout y en el cron
-  diario `/api/cron/liberar-reservas` (10 min de margen).
-- Pago confirmado: el stock ya estaba descontado; no se vuelve a tocar. Un cobro que llegue
-  tras liberar la reserva intenta reservar de nuevo y, si no hay stock, el pedido queda
-  `requires_attention` y el email a la tienda llega con «[REVISAR]».
-- Reembolsos: **no** reponen stock automáticamente (hay que revisar el producto devuelto).
+- La reserva dura `checkoutReservationMinutes` (30, el mínimo de Stripe). Se suelta una sola
+  vez si no se paga: al cancelar, al caducar la sesión, en el siguiente checkout o por la noche.
+- Un cobro que llega tarde intenta reservar otra vez. Si ya no queda, el pedido se marca para
+  revisar y el email a la tienda llega con «[REVISAR]».
+- Una devolución **no** repone el stock sola: se decide al revisar el producto.
 
-## Modelo de datos (`supabase/migrations/20260929_orders.sql`)
+## Reserva de motos con señal
 
-| Tabla | Contenido |
-|---|---|
-| `orders` | Cabecera: `order_number` (MK-AAAA-000123), estados, cliente, dirección, importes, ids de Stripe, reserva, marcas de email |
-| `order_items` | Snapshot inmutable: nombre, marca, SKU, variante, precio unitario, cantidad |
-| `order_events` | Historial (creado, pagado, cancelado, stock liberado, intentos fallidos…) |
-| `stripe_webhook_events` | Idempotencia de webhooks (sin payload: no guarda datos personales) |
+Hecha y **apagada** (`motorcycleReservation.enabled`). Con 300 € se guarda una unidad de la
+tienda 15 días; la señal se descuenta del precio. Las unidades y los precios se ponen en
+`/admin/motos`. Antes de activarla: confirmar importe, días y qué pasa con la señal si el
+cliente se echa atrás, y preguntar a la gestoría cómo se factura el anticipo, porque la web no
+emite esa factura.
 
-Estados y transiciones (forzadas por el trigger `orders_guard`):
+## Tareas automáticas (`vercel.json`)
 
-- `status`: `pending → paid | cancelled`, `cancelled → paid` (cobro tardío, queda en revisión),
-  `paid → completed | refunded`, `completed → refunded`.
-- `payment_status`: `pending|failed → paid|failed`, `paid → partially_refunded|refunded`,
-  `partially_refunded → refunded`.
-- `fulfillment_status` (solo pedidos pagados): `unfulfilled → preparing | shipped | ready_for_pickup | delivered`,
-  `preparing → shipped | ready_for_pickup`, `shipped | ready_for_pickup → delivered`.
+Piden `Authorization: Bearer <CRON_SECRET>`; Vercel lo pone solo si la variable existe. Las
+horas son UTC.
 
-Los importes de un pedido y sus líneas no se pueden modificar tras crearse (triggers).
-RLS activado sin políticas: `anon`/`authenticated` no pueden leer ni escribir pedidos, ni
-modificar productos/stock, ni ejecutar las funciones. Todo pasa por el servidor
-(`service_role`).
-
-## Seguridad
-
-- El navegador solo envía producto/variante/cantidad; precios, envío, IVA y total se
-  calculan en servidor con datos de Supabase y se vuelven a verificar dentro de la
-  transacción SQL (`price_changed`). La sesión de Stripe se construye con esos importes y
-  se comprueba que suma el total del pedido.
-- Validación con Zod (`astro/zod`), límites de cantidad (1–10 por línea, 50 líneas) y tamaño
-  de petición.
-- Comprobación de `Origin` en las rutas POST (el proyecto tiene `checkOrigin: false`),
-  rate limit por IP, idempotencia por clave del cliente y por pedido en Stripe.
-- Webhook: firma verificada sobre el cuerpo RAW, eventos deduplicados, transiciones con
-  bloqueo de fila, emails reclamados en BD (nunca duplicados).
-- Acceso al estado de un pedido con token aleatorio de 256 bits (solo se guarda su SHA-256);
-  páginas success/cancel con `no-store` y `no-referrer`.
-- Logs sin datos personales ni de tarjeta.
-
-## Configuración pendiente (negocio)
-
-En `src/lib/commerce/store-config.ts`:
-
-| Campo | Qué falta |
-|---|---|
-| `shipping` | Coste fijo, envío gratis desde, plazo, zonas y países (`countries: ["ES"]`) — o `null` si solo recogida |
-| `pickupInStore` | ¿Se permite recoger en tienda? |
-| `tax.rate` | Tipo de IVA a desglosar (hoy los precios se muestran «IVA incluido» sin desglose) |
-| `returns` | Días, gratuidad y detalle de la política de devoluciones |
-| `paymentMethods` | Métodos activados en Stripe (solo texto informativo) |
-| `legalTermsReviewed` | `true` cuando `/condiciones-venta` esté completa (sin «PENDIENTE») |
-| `onlinePaymentEnabled` | `true` para activar la venta online |
-
-Además: completar los bloques «PENDIENTE» de `/condiciones-venta` con un asesor
-(desistimiento, garantía, reclamaciones, legislación, fecha), el plazo de conservación de
-datos de pedidos en `/privacidad`, y cuenta Stripe verificada (datos fiscales y bancarios).
+| Ruta | Cuándo | Qué hace |
+|---|---|---|
+| `/api/cron/noche` | 04:00 | Compara los cobros de Stripe con los pedidos, suelta reservas vencidas, recalcula los más vendidos y borra datos personales caducados |
+| `/api/cron/dia` | 09:00 | Avisos de «vuelve a haber tu talla», petición de opinión, recordatorios del carrito y de la revisión de la moto, pedidos sin recoger y justificantes de desistimiento que no salieron |
+| `/api/cron/generar-post` | lunes 10:00 | Borrador para el blog, para leerlo en `/admin/blog`. No hace nada con el blog oculto |
 
 ## Variables de entorno
 
-`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SITE_URL`, `STORE_ORDERS_EMAIL` (opcional),
-`CRON_SECRET`, más las existentes `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
-`RESEND_API_KEY`, `RESEND_FROM`, `TALLER_EMAIL`. No se usa clave publicable de Stripe.
+Están todas explicadas en `.env.example`. Para cobrar hacen falta `STRIPE_SECRET_KEY`,
+`STRIPE_WEBHOOK_SECRET`, `SITE_URL=https://www.motokass.com` y `CRON_SECRET`. Conviene poner
+`ORDER_LINK_SECRET` antes de abrir: si cambia después, los enlaces ya enviados dejan de
+abrir el pedido.
 
-## Probar en Stripe TEST MODE (local)
+### Dónde se puede cobrar
 
-1. Aplicar las migraciones en un proyecto Supabase **de pruebas** (`20260928_equipment.sql`
-   y `20260929_orders.sql`) y crear un producto con stock:
-   ```sql
-   INSERT INTO equipment_products (slug, sku, brand, name, category, price, stock)
-   VALUES ('casco-test', 'TEST-1', 'Test', 'Casco de prueba', 'cascos', 25.00, 2);
-   ```
-2. `.env` con claves `sk_test_…` y, en `store-config.ts` **sin commitear**:
-   `onlinePaymentEnabled: true`, `legalTermsReviewed: true` y `pickupInStore: true`
-   (o un `shipping` de prueba).
-3. `npm run dev` y en otra terminal:
-   `stripe listen --forward-to localhost:4321/api/webhooks/stripe`
-   → copiar el `whsec_…` que imprime a `STRIPE_WEBHOOK_SECRET` y reiniciar `npm run dev`.
-4. Casos:
-   - **Pago correcto**: tarjeta `4242 4242 4242 4242`, fecha futura, CVC cualquiera →
-     `/checkout/success` pasa de «confirmando» a «¡Gracias!», llegan 2 emails, stock −1.
-   - **Pago rechazado**: `4000 0000 0000 0002` → Stripe muestra el error; el pedido sigue
-     `pending` (el cliente puede reintentar) y queda `payment_attempt_failed` en `order_events`.
-   - **3D Secure**: `4000 0025 0000 3155`.
-   - **Cancelación**: botón «volver» en Stripe → `/checkout/cancel`, pedido `cancelled`,
-     stock repuesto, carrito intacto.
-   - **Expiración**: `stripe checkout sessions expire cs_test_…` (o esperar 31 min) →
-     `checkout.session.expired` libera el stock.
-   - **Webhook duplicado**: en el Dashboard → Webhooks → reenviar el evento → responde
-     `duplicate: true`, sin segundo email ni segundo descuento.
-   - **Pago asíncrono** (si se activa SEPA en el Dashboard): IBAN `AT611904300234573201`
-     (éxito diferido) y `AT861904300235473202` (fallo).
-   - **Reembolso**: Dashboard → Pagos → Reembolsar (total o parcial), o
-     `stripe refunds create --payment-intent pi_…` → `partially_refunded` / `refunded`.
-5. Tests automáticos: `npm test` (incluye PostgreSQL real en memoria con PGlite para la
-   migración, reservas, concurrencia, RLS y el webhook con firmas reales de Stripe).
+`paymentBlock()` (`src/lib/commerce/readiness.ts`) lo decide, para que una prueba no toque
+nunca un pedido real:
 
-## Producción
+| Dónde | Clave de Stripe | Además |
+|---|---|---|
+| Production | solo la real (`sk_live_…`) | |
+| Preview | solo la de pruebas (`sk_test_…`) | base de datos de pruebas y `TEST_DATABASE=true` |
+| En el ordenador | solo la de pruebas | |
 
-1. Ejecutar `20260929_orders.sql` en Supabase (producción).
-2. Variables en Vercel (Production): claves **live** de Stripe, `SITE_URL=https://www.motokass.com`,
-   `CRON_SECRET`, `STORE_ORDERS_EMAIL`.
-3. Stripe Dashboard (live) → Webhooks → endpoint `https://www.motokass.com/api/webhooks/stripe`
-   con los eventos: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-   `checkout.session.async_payment_failed`, `checkout.session.expired`,
-   `payment_intent.payment_failed`, `charge.refunded` → copiar su `whsec_…`.
-4. Completar la configuración comercial y legal, y activar `onlinePaymentEnabled`.
-5. Hacer un pedido real de importe bajo y reembolsarlo.
+Vercel solo dice en qué entorno está si se marca **Settings → Environment Variables → «Enable
+access to System Environment Variables»**. Sin eso no se cobra en ningún sitio.
 
-## Lo que no incluye (siguiente fase)
+### Base de datos de pruebas
 
-- Backoffice de pedidos (hoy: emails + Supabase Table Editor). Para completarlo: listado en
-  `/admin/pedidos`, cambio de `fulfillment_status` (ya validado por el trigger), reembolsos
-  desde el panel vía API de Stripe y reposición manual de stock en devoluciones.
-- Códigos promocionales (`discount_amount` existe; falta validar códigos en servidor).
-- Stripe Tax / facturas.
+Hoy las vistas previas y la web publicada usan **la misma** base de datos. Para probar compras
+en una vista previa:
+
+1. Crear otro proyecto en Supabase y ejecutar todas las migraciones, por orden de fecha.
+2. En Vercel, dar a las variables `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` de **Preview**
+   los valores del proyecto nuevo y añadir ahí `TEST_DATABASE=true` y las claves de prueba de
+   Stripe.
+3. En la rama de pruebas, `onlinePaymentEnabled` y `legalTermsReviewed` a `true`, sin
+   llevarlo a `main`.
+
+## Stripe
+
+Webhook: `https://www.motokass.com/api/webhooks/stripe`, **con www** (sin ella la dirección
+redirige y el aviso no llega). Eventos:
+
+| Evento | Qué pasa con el pedido |
+|---|---|
+| `checkout.session.completed` | Pagado, y salen los emails. Si el pago aún está en curso, mantiene la reserva |
+| `checkout.session.async_payment_succeeded` | Pagado |
+| `checkout.session.async_payment_failed` | Cancelado, y el stock vuelve |
+| `checkout.session.expired` | Cancelado, y el stock vuelve |
+| `payment_intent.payment_failed` | Solo se apunta: el cliente puede reintentar |
+| `charge.refunded` | Devuelto, entero o en parte |
+
+Los avisos repetidos se ignoran. Si se pierde alguno, la tarea de la noche lo detecta.
+
+### Probar en el ordenador
+
+1. `.env` con la base de datos de pruebas y claves `sk_test_…`.
+2. `npm run dev` y, en otra terminal,
+   `stripe listen --forward-to localhost:4321/api/webhooks/stripe`. El `whsec_…` que imprime
+   va en `STRIPE_WEBHOOK_SECRET`.
+3. Tarjetas: `4242 4242 4242 4242` (paga), `4000 0000 0000 0002` (rechazada),
+   `4000 0025 0000 3155` (pide confirmación del banco).
+4. Repasar: compra con envío y con recogida, cancelar en Stripe, dejar caducar la sesión,
+   repetir un webhook desde el Dashboard, cambiar talla, devolver y reembolsar desde el panel.
+
+`npm test` cubre lo mismo sin red, con PostgreSQL en memoria y firmas de webhook reales. La
+pasarela está simulada, así que la primera compra con la API de Stripe hay que hacerla a mano.
+
+## Seguridad
+
+- El navegador solo manda producto, talla y cantidad. Precio, envío, IVA y total los calcula
+  el servidor y los vuelve a comprobar la base de datos.
+- Las tablas tienen RLS sin políticas: solo entra el servidor.
+- Webhooks con firma verificada; pedidos, emails y facturas no se duplican si algo se repite.
+- Los enlaces de «Mi pedido» van firmados, y sus páginas no se guardan en caché.
+- Los registros no llevan datos personales ni de tarjeta.
+- Los importes de un pedido, sus líneas y las facturas no se pueden modificar después: un
+  error en una factura se corrige con otra rectificativa.
+
+## Google Shopping
+
+`/feeds/google-shopping.xml` da los productos a la sección gratuita de Google. Está vacío hasta
+que la web cobra. Al abrir:
+
+1. Crear la cuenta en Merchant Center y verificar `www.motokass.com`.
+2. Añadir el listado con esa dirección y lectura diaria.
+3. Poner **allí** el envío (4,95 €, gratis desde 99 €, solo Península) y las devoluciones
+   (30 días): el listado no los lleva porque no puede decir «solo Península».
+
+Rellenar el código de barras de cada talla ayuda a que Google reconozca el producto.
+
+## Qué no incluye
+
+- Etiquetas del transportista: se hacen en su web y en el panel se apunta el seguimiento.
+- Códigos promocionales y pago a plazos.
+- Límite de peticiones compartido entre servidores: hoy cada uno lleva su cuenta.

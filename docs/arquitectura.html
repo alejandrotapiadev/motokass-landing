@@ -215,9 +215,9 @@
 
 <header class="top">
   <div class="wrap">
-    <span class="eyebrow">Documentación técnica · V2</span>
+    <span class="eyebrow">Documentación técnica</span>
     <h1>Arquitectura de la web MOTOKASS</h1>
-    <p>Concesionario oficial Rieju &amp; Sherco, tienda de equipamiento para motoristas y taller en Ávila. Este documento explica de forma gráfica cómo está construido el proyecto: tecnologías, capas, rutas, modelo de datos, e-commerce, buscador y entornos de despliegue. Accesos a paneles y servicios: <a href="herramientas.html" style="color:#9dbcf0">herramientas.html</a> · Subir productos: <a href="guia-subir-producto.html" style="color:#9dbcf0">guia-subir-producto.html</a>.</p>
+    <p>Concesionario oficial Rieju &amp; Sherco, tienda de equipamiento para motoristas y taller en Ávila. Este documento explica de forma gráfica cómo está construido el proyecto: tecnologías, capas, rutas, modelo de datos, e-commerce, buscador y entornos de despliegue. Accesos a paneles y servicios: <a href="herramientas.html" style="color:#9dbcf0">herramientas.html</a> · Subir productos: <a href="guia-subir-producto.html" style="color:#9dbcf0">guia-subir-producto.html</a> · Pagos, pedidos y posventa: <a href="checkout-pagos.md" style="color:#9dbcf0">checkout-pagos.md</a>.</p>
     <div class="meta">
       <span>Astro 5 · SSR</span><span>React 19 (islas)</span><span>Supabase</span><span>Vercel</span><span>TypeScript</span><span>CSS propio (sin framework)</span>
     </div>
@@ -253,13 +253,13 @@
     </div>
     <div class="grid g4 stack">
       <div class="card"><span class="tag t-brand">Framework</span><h3>Astro 5</h3><p><code>output: "server"</code> con adaptador <code>@astrojs/vercel</code>. Páginas <code>.astro</code> y rutas API.</p></div>
-      <div class="card"><span class="tag t-brand">UI interactiva</span><h3>React 19</h3><p>Islas: carrito, filtros, buscador, ficha de producto, comparador, calendario, chatbot.</p></div>
-      <div class="card"><span class="tag t-ok">Base de datos</span><h3>Supabase</h3><p>PostgreSQL: citas, suscriptores, posts del blog y (nuevo) productos de equipamiento.</p></div>
-      <div class="card"><span class="tag t-violet">Hosting</span><h3>Vercel</h3><p>Functions (Node), CDN, Cron semanal del blog, Analytics y Speed Insights.</p></div>
-      <div class="card"><span class="tag t-accent">Emails</span><h3>Resend</h3><p>Confirmaciones de cita, contacto y doble opt-in de la newsletter.</p></div>
-      <div class="card"><span class="tag t-accent">IA</span><h3>Groq · AI SDK</h3><p>Chatbot flotante y generación automática del artículo semanal del blog.</p></div>
+      <div class="card"><span class="tag t-brand">UI interactiva</span><h3>React 19</h3><p>Islas: carrito, checkout, filtros, buscador, ficha, tallas, ayuda y el editor de productos del panel.</p></div>
+      <div class="card"><span class="tag t-ok">Base de datos</span><h3>Supabase</h3><p>PostgreSQL: productos y stock, pedidos, devoluciones, facturas, opiniones, citas y suscriptores. Las reglas de dinero y stock están en funciones SQL.</p></div>
+      <div class="card"><span class="tag t-violet">Hosting</span><h3>Vercel</h3><p>Functions (Node), CDN, tres tareas programadas, Analytics y Speed Insights.</p></div>
+      <div class="card"><span class="tag t-accent">Emails</span><h3>Resend</h3><p>Pedidos con su contrato y factura, devoluciones, citas, avisos de stock y newsletter con doble confirmación.</p></div>
+      <div class="card"><span class="tag t-accent">IA</span><h3>Groq · AI SDK</h3><p>Asistente que contesta con los datos de la tienda, y borradores del blog que se leen antes de publicar.</p></div>
       <div class="card"><span class="tag t-warn">Contenido</span><h3>JSON + Markdown</h3><p>Catálogo de motos en JSON de fabricante; blog en Content Collections + Supabase.</p></div>
-      <div class="card"><span class="tag t-warn">Calidad</span><h3>Vitest</h3><p>116 tests: carrito, filtros, buscador, catálogo, validaciones y componentes.</p></div>
+      <div class="card"><span class="tag t-warn">Calidad</span><h3>Vitest</h3><p>Más de 550 tests: catálogo, carrito, checkout, pedidos, panel y componentes, con PostgreSQL real en memoria.</p></div>
     </div>
   </div>
 </section>
@@ -282,7 +282,7 @@
           <div class="box"><b>GlobalSearch</b><span>overlay de búsqueda</span></div>
           <div class="box"><b>ProductCard / ProductDetail</b><span>tienda</span></div>
           <div class="box"><b>EquipmentListing</b><span>filtros + orden</span></div>
-          <div class="box"><b>CartPage · CartCount · CartToast</b><span>carrito</span></div>
+          <div class="box"><b>CartPage · MiniCart · CheckoutPage</b><span>compra</span></div>
           <div class="box"><b>FilteredMotoList · Comparador</b><span>motos</span></div>
           <div class="box"><b>Store del carrito</b><span>localStorage</span></div>
           <div class="box"><b>analytics.ts</b><span>eventos desacoplados</span></div>
@@ -297,10 +297,12 @@
           <div class="box"><b>/api/search</b><span>buscador global</span></div>
           <div class="box"><b>/api/agendar-cita</b><span>cita / prueba de moto</span></div>
           <div class="box"><b>/api/contacto · /api/subscribe</b><span>formularios</span></div>
-          <div class="box"><b>/api/chat</b><span>chatbot IA</span></div>
-          <div class="box"><b>/api/cron/generar-post</b><span>lunes 10:00 UTC</span></div>
-          <div class="box"><b>/sitemap.xml</b><span>dinámico</span></div>
-          <div class="box"><b>/admin</b><span>citas y suscriptores</span></div>
+          <div class="box"><b>/api/checkout · /api/webhooks/stripe</b><span>pagos</span></div>
+          <div class="box"><b>/mi-pedido · /desistir</b><span>posventa del cliente</span></div>
+          <div class="box"><b>/api/chat</b><span>asistente IA</span></div>
+          <div class="box"><b>/api/cron/noche · dia · generar-post</b><span>tareas programadas</span></div>
+          <div class="box"><b>/sitemap.xml · /feeds/google-shopping.xml</b><span>para Google</span></div>
+          <div class="box"><b>/admin</b><span>panel de la tienda</span></div>
         </div>
       </div>
       <div class="connector"><div></div><div>capa de datos · src/lib/catalog · src/lib/commerce</div></div>
@@ -314,7 +316,9 @@
           <div class="box"><b>Supabase · citas</b><span></span></div>
           <div class="box"><b>Supabase · subscribers</b><span></span></div>
           <div class="box"><b>Supabase · blog_posts</b><span>posts IA</span></div>
-          <div class="box"><b>Supabase · equipment_products</b><span>+ equipment_variants (nuevo)</span></div>
+          <div class="box"><b>Supabase · equipment_products</b><span>+ equipment_variants, size_guides</span></div>
+          <div class="box"><b>Supabase · orders</b><span>+ líneas, devoluciones, facturas, opiniones</span></div>
+          <div class="box"><b>Supabase · motorcycle_listings</b><span>motos en tienda y reservas</span></div>
           <div class="box"><b>Supabase Storage · productos</b><span>fotos de producto</span></div>
           <div class="box"><b>src/data</b><span>reseñas y ofertas de taller</span></div>
           <div class="box"><b>store-config.ts</b><span>políticas de la tienda</span></div>
@@ -326,6 +330,7 @@
         <div class="layer-label">Externos<small>servicios</small></div>
         <div class="layer-body">
           <div class="box"><b>Resend</b><span>emails</span></div>
+          <div class="box"><b>Stripe</b><span>pagos (apagado)</span></div>
           <div class="box"><b>Groq</b><span>LLM</span></div>
           <div class="box"><b>WhatsApp (wa.me)</b><span>contacto y pedidos</span></div>
           <div class="box"><b>Google Maps</b><span>mapa y ruta</span></div>
@@ -344,7 +349,7 @@
     <div class="sec-head">
       <span class="num">03</span>
       <h2>Mapa de rutas</h2>
-      <p>Todas las URLs anteriores se mantienen. En rojo, las rutas nuevas del rediseño V2.</p>
+      <p>Las direcciones antiguas siguen funcionando: redirigen a la nueva (<code>src/lib/redirects.ts</code>). En rojo, lo añadido desde septiembre de 2026.</p>
     </div>
     <div class="routes">
       <div class="card route-group">
@@ -352,9 +357,11 @@
         <ul class="tree">
           <li>/ <span class="note">home</span></li>
           <li>/catalogo <span class="note">?segmento=enduro ?marca=Rieju</span></li>
-          <li>/catalogo/[slug] <span class="note">ficha de moto</span></li>
-          <li>/comparar</li>
-          <li>/Ofertas <span class="note">motos · equipamiento · taller</span></li>
+          <li>/catalogo/[slug] <span class="note">ficha, y reserva si está en la tienda</span></li>
+          <li class="new">/reserva <span class="note">resultado de la señal</span></li>
+          <li class="new">/recambios <span class="note">por moto y año</span></li>
+          <li>/comparar <span class="note">oculta</span></li>
+          <li>/ofertas</li>
         </ul>
       </div>
       <div class="card route-group">
@@ -365,7 +372,11 @@
           <li class="new">/equipamiento/[categoria]/[producto]</li>
           <li class="new">/carrito</li>
           <li class="new">/buscar?q=</li>
-          <li class="new">/ayuda/[tema] <span class="note">solo si está configurado</span></li>
+          <li class="new">/marcas · /marcas/[marca]</li>
+          <li class="new">/guia-de-tallas · /envios</li>
+          <li class="new">/checkout <span class="note">/success · /cancel</span></li>
+          <li class="new">/mi-pedido <span class="note">/cambios · /direccion · /opinion · /factura</span></li>
+          <li class="new">/desistir</li>
           <li class="new">/tienda/* <span class="note">301 → /equipamiento</span></li>
         </ul>
       </div>
@@ -373,41 +384,49 @@
         <h3><span class="tag t-ok">Taller y contacto</span></h3>
         <ul class="tree">
           <li>/taller</li>
-          <li>/CitaPrevia <span class="note">?motivo=prueba&amp;moto=</span></li>
-          <li>/contacto <span class="note">?asunto=financiacion</span></li>
+          <li>/cita-previa <span class="note">?motivo= &amp;moto=</span></li>
+          <li>/contacto</li>
           <li>/faq</li>
         </ul>
       </div>
       <div class="card route-group">
         <h3><span class="tag t-violet">Contenido</span></h3>
         <ul class="tree">
-          <li>/blog</li>
-          <li>/blog/[slug]</li>
-          <li class="new">/sitemap.xml <span class="note">dinámico</span></li>
+          <li>/blog · /blog/[slug] <span class="note">ocultas</span></li>
+          <li class="new">/sitemap.xml</li>
+          <li class="new">/feeds/google-shopping.xml</li>
+          <li class="new">/baja <span class="note">de los emails</span></li>
         </ul>
       </div>
       <div class="card route-group">
         <h3><span class="tag t-warn">API</span></h3>
         <ul class="tree">
           <li class="new">/api/search</li>
-          <li>/api/agendar-cita</li>
-          <li>/api/contacto</li>
+          <li class="new">/api/checkout · orders/status</li>
+          <li class="new">/api/webhooks/stripe</li>
+          <li class="new">/api/mi-pedido/*</li>
+          <li class="new">/api/carrito · aviso-stock · reservar-moto</li>
+          <li>/api/agendar-cita · contacto</li>
           <li>/api/subscribe · confirmar-suscripcion</li>
           <li>/api/chat</li>
-          <li>/api/cron/generar-post</li>
+          <li class="new">/api/cron/noche · dia · generar-post</li>
         </ul>
       </div>
       <div class="card route-group">
         <h3><span class="tag t-brand">Legal y admin</span></h3>
         <ul class="tree">
           <li>/aviso-legal · /privacidad · /cookies</li>
-          <li>/admin · /admin/citas · /admin/suscriptores</li>
+          <li class="new">/condiciones-venta</li>
+          <li class="new">/admin/hoy · pedidos · productos · stock</li>
+          <li class="new">/admin/devoluciones · facturas · opiniones</li>
+          <li class="new">/admin/motos · citas · ajustes · blog</li>
+          <li>/admin/suscriptores</li>
           <li>/suscripcion-confirmada</li>
           <li>/404</li>
         </ul>
       </div>
     </div>
-    <div class="legend"><span class="lg-new">Nuevo en V2</span><span class="lg-old">Existente</span></div>
+    <div class="legend"><span class="lg-new">Nuevo o rehecho</span><span class="lg-old">Ya existía</span></div>
   </div>
 </section>
 
@@ -467,11 +486,11 @@
       </div>
       <div class="card">
         <h3 style="font-size:15px;margin-bottom:8px">Categorías de equipamiento</h3>
-        <p style="margin:0;color:var(--ink-2);font-size:14px">Declarativas en <code>equipment-categories.ts</code>: SEO, H1, intro, tipos filtrables y escala de tallas. Activas hoy:</p>
+        <p style="margin:0;color:var(--ink-2);font-size:14px">Declarativas en <code>equipment-categories.ts</code>: SEO, H1, intro, tipos filtrables y escala de tallas:</p>
         <p style="margin:10px 0 0;font-size:14px">
           <span class="tag t-accent">Cascos</span> <span class="tag t-accent">Guantes</span> <span class="tag t-accent">Chaquetas</span>
-          <span class="tag t-accent">Camisetas</span> <span class="tag t-accent">Botas</span>
-          <span class="tag t-warn">Pantalones (inactiva)</span> <span class="tag t-warn">Protecciones (inactiva)</span>
+          <span class="tag t-accent">Camisetas</span> <span class="tag t-accent">Botas</span> <span class="tag t-accent">Pantalones</span>
+          <span class="tag t-accent">Gafas</span> <span class="tag t-accent">Protecciones</span> <span class="tag t-accent">Accesorios</span> <span class="tag t-accent">Recambios</span>
         </p>
       </div>
     </div>
@@ -497,7 +516,7 @@
     </div>
     <div class="decision">
       <div class="card d1"><h3>✅ Hay productos</h3><p>Se muestran los datos reales de Supabase. Es el funcionamiento normal en producción.</p></div>
-      <div class="card d2"><h3>🟡 Vacío + DEV o EQUIPMENT_USE_MOCK</h3><p>Se cargan productos <code>[DEMO]</code> con franja amarilla y <code>noindex</code>. Solo en <code>astro dev</code> y en las previews de <code>develop</code> / <code>feature/redesign</code>.</p></div>
+      <div class="card d2"><h3>🟡 Vacío + DEV o EQUIPMENT_USE_MOCK</h3><p>Se cargan productos <code>[DEMO]</code> con franja amarilla y <code>noindex</code>. Solo en <code>astro dev</code> y en las previews de <code>develop</code>.</p></div>
       <div class="card d3"><h3>⬜ Vacío en producción</h3><p>Estados vacíos profesionales con botón a WhatsApp: "Nuestro catálogo online llega muy pronto".</p></div>
     </div>
   </div>
@@ -509,7 +528,7 @@
     <div class="sec-head">
       <span class="num">06</span>
       <h2>Flujo de compra</h2>
-      <p>El carrito es un store propio sin dependencias (<code>src/lib/commerce/cart.ts</code>), guardado en <code>localStorage</code> y sincronizado entre pestañas. El checkout está desacoplado: hoy envía el pedido por WhatsApp; mañana se enchufa una pasarela sin tocar la interfaz.</p>
+      <p>El carrito es un store propio sin dependencias (<code>src/lib/commerce/cart.ts</code>), guardado en <code>localStorage</code> y sincronizado entre pestañas. El checkout está desacoplado: según la configuración, el pedido se paga con Stripe o se manda por WhatsApp.</p>
     </div>
     <div class="flow">
       <div class="step accent"><b>ProductCard / PDP</b><span>elige color, talla y cantidad</span></div>
@@ -526,27 +545,29 @@
       <div class="card">
         <span class="tag t-ok">Hoy</span>
         <h3 style="font-size:15px;margin:8px 0 4px">whatsapp-order</h3>
-        <p style="margin:0;color:var(--ink-2);font-size:14px">"Continuar con la compra" abre WhatsApp con el pedido redactado (productos, variantes, subtotal). No afirma pago online ni condiciones de envío.</p>
+        <p style="margin:0;color:var(--ink-2);font-size:14px">El carrito abre WhatsApp con el pedido redactado (productos, tallas y subtotal) y la tienda lo cierra con el cliente.</p>
       </div>
       <div class="card">
-        <span class="tag t-warn">Futuro</span>
-        <h3 style="font-size:15px;margin:8px 0 4px">Stripe / Redsys / Shopify…</h3>
-        <p style="margin:0;color:var(--ink-2);font-size:14px">Implementar <code>CheckoutProvider</code> + endpoint <code>/api/checkout</code> que revalide precio y stock contra Supabase, y activar <code>onlinePaymentEnabled</code> en <code>store-config.ts</code>.</p>
+        <span class="tag t-warn">Hecho y apagado</span>
+        <h3 style="font-size:15px;margin:8px 0 4px">Stripe</h3>
+        <p style="margin:0;color:var(--ink-2);font-size:14px">Checkout, pedidos, facturas, cambios y devoluciones. Qué falta para encenderlo: <code>/admin/ajustes</code> y <a href="checkout-pagos.md">checkout-pagos.md</a>.</p>
       </div>
     </div>
     <div class="card" style="margin-top:12px">
       <h3 style="font-size:15px;margin-bottom:8px">Políticas de la tienda (<code>store-config.ts</code>)</h3>
-      <p style="margin:0 0 10px;color:var(--ink-2);font-size:14px">Todo lo no confirmado está en <code>null / false</code> y la interfaz no lo muestra. Al rellenarlo aparecen solos los mensajes de confianza, las páginas <code>/ayuda/*</code> y el cálculo de envío del carrito.</p>
+      <p style="margin:0 0 10px;color:var(--ink-2);font-size:14px">La web, los emails, las condiciones de venta y el asistente leen de aquí: se cambia en un solo sitio.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Campo</th><th>Estado</th><th>Efecto al activarlo</th></tr></thead>
+          <thead><tr><th>Campo</th><th>Estado</th><th>Qué controla</th></tr></thead>
           <tbody>
-            <tr><td><code>onlinePaymentEnabled</code></td><td><span class="tag t-warn">false</span></td><td>"Pago seguro" + proveedor de pago en el checkout</td></tr>
-            <tr><td><code>shipping</code></td><td><span class="tag t-warn">null</span></td><td>Coste de envío, umbral de envío gratis y <code>/ayuda/envios</code></td></tr>
-            <tr><td><code>returns</code></td><td><span class="tag t-warn">null</span></td><td>"Devoluciones" + <code>/ayuda/devoluciones</code></td></tr>
-            <tr><td><code>pickupInStore</code></td><td><span class="tag t-warn">false</span></td><td>"Recogida en tienda"</td></tr>
+            <tr><td><code>onlinePaymentEnabled</code></td><td><span class="tag t-warn">false</span></td><td>Poder pagar en la web. Es lo último que se activa</td></tr>
+            <tr><td><code>legalTermsReviewed</code></td><td><span class="tag t-warn">false</span></td><td>Que un abogado haya revisado las condiciones. Sin esto no se cobra</td></tr>
+            <tr><td><code>invoices.vatRegime</code></td><td><span class="tag t-warn">null</span></td><td>Emitir facturas. Lo dice la gestoría</td></tr>
+            <tr><td><code>shipping</code></td><td><span class="tag t-ok">4,95 €</span></td><td>Gratis desde 99 €, solo Península, 48–72 h laborables</td></tr>
+            <tr><td><code>returns</code></td><td><span class="tag t-ok">30 días</span></td><td>Primer cambio de talla gratis; etiqueta de devolución, 5,95 €</td></tr>
+            <tr><td><code>pickupInStore</code></td><td><span class="tag t-ok">true</span></td><td>Recogida gratis en Ávila, lista en 24 h laborables</td></tr>
             <tr><td><code>promoCodesEnabled</code></td><td><span class="tag t-warn">false</span></td><td>Campo de código promocional en el carrito</td></tr>
-            <tr><td><code>sizeGuideAvailable</code></td><td><span class="tag t-warn">false</span></td><td>"Guía de tallas" + <code>/ayuda/tallas</code></td></tr>
+            <tr><td><code>motorcycleReservation</code></td><td><span class="tag t-warn">false</span></td><td>Reservar motos con una señal de 300 €</td></tr>
           </tbody>
         </table>
       </div>
@@ -560,7 +581,7 @@
     <div class="sec-head">
       <span class="num">07</span>
       <h2>Buscador global</h2>
-      <p>Un único índice con motos, equipamiento y blog. Entiende color y talla: "casco negro", "Rieju" o "guantes talla L".</p>
+      <p>Un único índice con motos, equipamiento y recambios. Entiende color y talla, y perdona erratas: "casco negro", "Rieju" o "guantes talla L".</p>
     </div>
     <div class="flow">
       <div class="step"><b>Fuentes</b><span>motos (JSON) · equipamiento (Supabase) · blog (MD + Supabase)</span></div>
@@ -582,7 +603,7 @@
     <div class="sec-head">
       <span class="num">08</span>
       <h2>Estructura de carpetas</h2>
-      <p>En rojo, lo que se ha añadido en V2.</p>
+      <p>En rojo, lo añadido desde septiembre de 2026.</p>
     </div>
     <div class="folders"><pre>motokass-landing/
 ├── <span class="n">docs/</span>                         <span class="c"># esta documentación</span>
@@ -592,25 +613,28 @@
 │   ├── components/
 │   │   ├── Header.astro · Footer.astro · <span class="n">BottomNav.astro</span>
 │   │   ├── MotoCard.jsx · FilteredMotoList.jsx · ComparadorMotos.jsx
-│   │   ├── ChatBot.tsx · CalendarioCitas.tsx · WhatsApp.astro · CookieBanner.astro
-│   │   ├── <span class="n">home/</span>                     <span class="c"># Hero, TrustBar, EquipmentCategories, MotoSegments…</span>
-│   │   ├── <span class="n">commerce/</span>                 <span class="c"># ProductCard, ProductDetail, EquipmentListing, CartPage…</span>
-│   │   ├── <span class="n">offers/</span>                   <span class="c"># OffersTabs</span>
+│   │   ├── CookieBanner.astro · DayGrid.astro · StatusPage.astro
+│   │   ├── <span class="n">admin/</span>                    <span class="c"># editor de productos, escáner de stock, cámara</span>
+│   │   ├── <span class="n">order/ · help/ · size/</span>    <span class="c"># cambios y devoluciones, ayuda y asistente, tallas</span>
+│   │   ├── <span class="n">home/</span>                     <span class="c"># Hero, Guarantees, UseTiles, BestSellers…</span>
+│   │   ├── <span class="n">commerce/</span>                 <span class="c"># ProductCard, ProductDetail, EquipmentListing, CheckoutPage…</span>
+│   │   ├── <span class="n">offers/</span>                   <span class="c"># Newsletter</span>
 │   │   ├── <span class="n">search/</span>                   <span class="c"># GlobalSearch</span>
 │   │   └── <span class="n">ui/</span>                       <span class="c"># Icon, Breadcrumbs, icons.ts</span>
 │   ├── content/blog/             <span class="c"># artículos Markdown</span>
-│   ├── <span class="n">data/</span>                         <span class="c"># reviews.ts, workshop-offers.ts (datos reales)</span>
-│   ├── layouts/MainLayout.astro
+│   ├── <span class="n">data/</span>                         <span class="c"># reviews.ts, faq.ts, workshop-offers.ts (datos reales)</span>
+│   ├── layouts/                  <span class="c"># MainLayout (web) · <span class="n">AdminLayout</span> (panel)</span>
 │   ├── lib/
-│   │   ├── <span class="n">catalog/</span>                  <span class="c"># types, motorcycles, equipment*, search*</span>
-│   │   ├── <span class="n">commerce/</span>                 <span class="c"># cart, useCart, actions, checkout, store-config, help-topics</span>
-│   │   ├── <span class="n">analytics.ts</span> · <span class="n">site.ts</span>
-│   │   └── supabase · resend · filtros · slug · validacion · rateLimit · sanitize…
+│   │   ├── <span class="n">catalog/</span>                  <span class="c"># types, motorcycles, equipment*, search*, size-guides*, product-form</span>
+│   │   ├── <span class="n">commerce/</span>                 <span class="c"># store-config, carrito, checkout, pedidos, devoluciones, facturas, tareas</span>
+│   │   ├── <span class="n">admin/ · ai/ · email/ · legal/ · pdf/</span>
+│   │   ├── <span class="n">analytics.ts</span> · <span class="n">site.ts</span> · <span class="n">forms.ts</span> · <span class="n">db.ts</span>
+│   │   └── supabase · resend · filtros · slug · rateLimit · sanitize…
 │   ├── pages/                    <span class="c"># rutas (ver sección 3)</span>
 │   ├── resources/                <span class="c"># RiejuCatalogo.json, ShercoCatalogo.json</span>
-│   └── styles/global.css         <span class="c"># tokens de diseño V2</span>
-├── supabase/migrations/          <span class="c"># blog_posts + <span class="n">equipment (aplicada)</span></span>
-├── tests/                        <span class="c"># unit/ + components/ (Vitest)</span>
+│   └── styles/global.css         <span class="c"># colores, tipografía y piezas comunes</span>
+├── supabase/migrations/          <span class="c"># se aplican a mano, por orden de fecha</span>
+├── tests/                        <span class="c"># unit/ + components/ + db/ (Vitest)</span>
 ├── astro.config.mjs · vercel.json · vitest.config.ts
 └── package.json</pre></div>
   </div>
@@ -661,8 +685,12 @@
           <tr><td><code>SUPABASE_URL</code> · <code>SUPABASE_SERVICE_ROLE_KEY</code></td><td>Base de datos (solo servidor)</td><td>Todos</td></tr>
           <tr><td><code>RESEND_API_KEY</code> · <code>RESEND_FROM</code> · <code>TALLER_EMAIL</code></td><td>Emails</td><td>Todos</td></tr>
           <tr><td><code>WHATSAPP_NUMBER</code></td><td>Botones y pedidos por WhatsApp</td><td>Production · Preview (develop, feature/redesign)</td></tr>
-          <tr><td><code>GROQ_API_KEY</code></td><td>Chatbot y blog IA</td><td>Production · Preview</td></tr>
-          <tr><td><code>CRON_SECRET</code></td><td>Protege el cron del blog</td><td>Production</td></tr>
+          <tr><td><code>GROQ_API_KEY</code> · <code>GROQ_MODEL</code></td><td>Asistente y borradores del blog (el modelo es opcional)</td><td>Production · Preview</td></tr>
+          <tr><td><code>CRON_SECRET</code></td><td>Protege las tareas programadas</td><td>Production</td></tr>
+          <tr><td><code>STRIPE_SECRET_KEY</code> · <code>STRIPE_WEBHOOK_SECRET</code></td><td>Pagos</td><td>Production (reales) · Preview (de pruebas)</td></tr>
+          <tr><td><code>TEST_DATABASE</code></td><td>Dice que esa preview usa una base de datos de pruebas; sin ella no se puede pagar</td><td>Preview · <b>nunca en Production</b></td></tr>
+          <tr><td><code>SITE_URL</code> · <code>STORE_ORDERS_EMAIL</code> · <code>ORDER_LINK_SECRET</code></td><td>Vuelta de Stripe, buzón de pedidos y firma de los enlaces</td><td>Production</td></tr>
+          <tr><td><code>PUBLIC_GA4_ID</code> · <code>GA4_API_SECRET</code></td><td>Google Analytics (opcional)</td><td>Production</td></tr>
           <tr><td><code>ADMIN_PASSWORD</code></td><td>Panel /admin</td><td>Todos</td></tr>
           <tr><td><code>EQUIPMENT_USE_MOCK</code></td><td>Productos DEMO en previews</td><td>Preview (develop, feature/redesign) · <b>nunca en Production</b></td></tr>
         </tbody>
@@ -683,13 +711,13 @@
       <table>
         <thead><tr><th>Quiero…</th><th>Dónde</th><th>Qué pasa automáticamente</th></tr></thead>
         <tbody>
-          <tr><td>Añadir una categoría (pantalones, mochilas…)</td><td><code>lib/catalog/equipment-categories.ts</code> → <code>active: true</code></td><td>Ruta, mega menú, footer, filtros, SEO, sitemap</td></tr>
-          <tr><td>Cargar productos reales</td><td>Tablas <code>equipment_products</code> / <code>equipment_variants</code></td><td>Tienda, home, buscador, ofertas, sitemap, schema Product</td></tr>
-          <tr><td>Publicar envíos / devoluciones</td><td><code>lib/commerce/store-config.ts</code></td><td>Mensajes de confianza, <code>/ayuda/*</code>, envío en el carrito</td></tr>
-          <tr><td>Conectar pasarela de pago</td><td><code>lib/commerce/checkout.ts</code> → <code>CheckoutProvider</code></td><td>Botón del carrito usa el nuevo proveedor</td></tr>
-          <tr><td>Mostrar reseñas reales</td><td><code>src/data/reviews.ts</code></td><td>Sección de opiniones de la home</td></tr>
-          <tr><td>Publicar ofertas de taller</td><td><code>src/data/workshop-offers.ts</code></td><td>Pestaña Taller en home y /Ofertas (caducan solas)</td></tr>
-          <tr><td>Conectar GA4 / GTM u otra herramienta</td><td><code>registerAnalyticsAdapter()</code> en <code>lib/analytics.ts</code></td><td>Reciben los 12 eventos (respeta el consentimiento de cookies)</td></tr>
+          <tr><td>Añadir una categoría</td><td><code>lib/catalog/equipment-categories.ts</code></td><td>Ruta, mega menú, footer, filtros, SEO, sitemap</td></tr>
+          <tr><td>Cargar productos</td><td><code>/admin/productos</code> (ver la <a href="guia-subir-producto.html">guía</a>)</td><td>Tienda, home, buscador, ofertas, sitemap, Google Shopping</td></tr>
+          <tr><td>Cambiar envíos, plazos o devoluciones</td><td><code>lib/commerce/store-config.ts</code></td><td>Web, emails, condiciones de venta y asistente</td></tr>
+          <tr><td>Cambiar un texto legal</td><td><code>lib/legal/</code> y <code>termsVersion</code></td><td>La página, el PDF que recibe el cliente y la versión que acepta</td></tr>
+          <tr><td>Mostrar reseñas de Google</td><td><code>src/data/reviews.ts</code></td><td>Sección de opiniones de la home</td></tr>
+          <tr><td>Publicar ofertas de taller</td><td><code>src/data/workshop-offers.ts</code></td><td>Taller y Ofertas (caducan solas)</td></tr>
+          <tr><td>Medir con Google Analytics</td><td>Variables <code>PUBLIC_GA4_ID</code> y <code>GA4_API_SECRET</code></td><td>Todos los eventos, solo con las cookies aceptadas</td></tr>
           <tr><td>Nuevo segmento de moto</td><td><code>lib/catalog/motorcycles.ts</code> → <code>MOTO_SEGMENTS</code> + <code>getSegments()</code></td><td>Home, filtro del catálogo, menú móvil</td></tr>
           <tr><td>Datos del negocio (teléfono, horario…)</td><td><code>lib/site.ts</code></td><td>Header, footer, localización, schema</td></tr>
         </tbody>
@@ -697,10 +725,11 @@
     </div>
 
     <div class="card" style="margin-top:16px">
-      <h3 style="font-size:15px;margin-bottom:8px">Eventos de analytics preparados</h3>
+      <h3 style="font-size:15px;margin-bottom:8px">Eventos que se miden</h3>
       <p style="margin:0;font-size:14px;line-height:2">
         <code>view_product</code> <code>view_motorcycle</code> <code>add_to_cart</code> <code>remove_from_cart</code>
-        <code>begin_checkout</code> <code>purchase</code> <code>search</code> <code>filter_category</code>
+        <code>begin_checkout</code> <code>checkout_started</code> <code>payment_started</code> <code>payment_failed</code> <code>purchase</code>
+        <code>search</code> <code>filter_category</code> <code>save_cart</code> <code>stock_alert</code> <code>contact_form</code>
         <code>click_whatsapp</code> <code>click_call</code> <code>book_test_ride</code> <code>book_workshop</code>
       </p>
     </div>
@@ -716,23 +745,22 @@
       <p>Requieren datos o decisiones del negocio. Regla del proyecto: no se inventa información.</p>
     </div>
     <ul class="checklist">
-      <li>Cargar el catálogo real con fotos (la migración de equipamiento y el bucket <code>productos</code> ya están creados).</li>
-      <li>Confirmar políticas de envío, devoluciones, métodos de pago y recogida en tienda (<code>store-config.ts</code>).</li>
-      <li>Condiciones de venta y derecho de desistimiento antes de cobrar online.</li>
-      <li>Elegir e integrar pasarela de pago (Stripe, Redsys…).</li>
-      <li>Revisar si la tabla <code>citas</code> tiene un CHECK sobre <code>motivo</code> y añadir el valor <code>prueba</code>.</li>
-      <li>Fotos propias para las categorías de equipamiento (hoy solo Cascos tiene foto real).</li>
-      <li>Reseñas reales de clientes y ofertas reales de taller.</li>
-      <li>Crear CNAME <code>develop</code> → <code>cname.vercel-dns.com</code> en el DNS y enlazar el dominio a la rama <code>develop</code> en Vercel.</li>
-      <li>Corregir <code>maxTokens</code> → <code>maxOutputTokens</code> en <code>api/chat.ts</code> (AI SDK v6).</li>
+      <li>Aplicar en Supabase las tres migraciones de diciembre, por orden de fecha (<code>20261228</code>, <code>20261229</code>, <code>20261230</code>).</li>
+      <li>Nombre completo del titular (<code>SITE.legalName</code>) y régimen de IVA (<code>invoices.vatRegime</code>).</li>
+      <li>Revisión legal de las condiciones de venta y la privacidad.</li>
+      <li>Verificar Stripe y poner sus claves en Vercel.</li>
+      <li>Cargar 30 productos o más con sus fotos y las tablas de tallas de cada marca.</li>
+      <li>Una base de datos de pruebas aparte para las previews (ver <a href="checkout-pagos.md">checkout-pagos.md</a>).</li>
+      <li>Crear el CNAME <code>develop</code> → <code>cname.vercel-dns.com</code> en el DNS y enlazar el dominio a la rama <code>develop</code> en Vercel.</li>
     </ul>
+    <p style="font-size:14px;color:var(--ink-2)">El estado de cada cosa se ve en <code>/admin/ajustes</code>, en «Listo para abrir».</p>
   </div>
 </section>
 
 </main>
 
 <footer class="bottom">
-  <div class="wrap">MOTOKASS · Documentación de arquitectura V2 · septiembre 2026</div>
+  <div class="wrap">MOTOKASS · Documentación de arquitectura · diciembre 2026</div>
 </footer>
 
 <script>
