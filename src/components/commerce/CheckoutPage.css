@@ -16,6 +16,10 @@
 .co__store p { margin: .3rem 0 0; font-size: .88rem; line-height: 1.5; }
 .co__store > div { padding: 1rem 1rem 1rem 0; }
 .co__bill { margin-top: 1.1rem; }
+.co__fit { padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; }
+.co__fit .fields { margin-top: 1.1rem; }
+.co__fit-tip { display: flex; gap: .6rem; align-items: center; margin: 0 0 1.25rem; font-size: .92rem; }
+.co__fit-tip svg { color: var(--brand); flex: none; }
 
 .co__end { display: grid; gap: 1rem; border-top: 1px solid var(--line); margin-top: 1.6rem; padding-top: 1.6rem; }
 .co__end p { margin: 0; font-size: .85rem; line-height: 1.55; }

@@ -19,7 +19,7 @@ const list = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join
 const address = `${SITE.address.street}, ${SITE.address.postalCode} ${SITE.address.city}`;
 
 export function termsDocument(cfg: StoreConfig = STORE_CONFIG, legalName: string | null = SITE.legalName): LegalDocument {
-  const { shipping, returns, pickup, cutoff, tax } = cfg;
+  const { shipping, returns, pickup, cutoff, tax, motorcycleReservation: reservation } = cfg;
   const sections: LegalSection[] = [
     {
       title: "Quién vende",
@@ -105,6 +105,17 @@ export function termsDocument(cfg: StoreConfig = STORE_CONFIG, legalName: string
         p("Si el fabricante ofrece una garantía mayor, se suma a esta y no te quita ningún derecho."),
       ],
     },
+    ...(reservation.enabled
+      ? [{
+          id: "reserva-motos",
+          title: "Reserva de motos",
+          blocks: [
+            p(`**Qué es la señal.** Pagas ${eur(reservation.deposit)} y apartamos la moto a tu nombre durante **${reservation.holdDays} días naturales**. La señal se descuenta del precio. No obliga a comprar: la venta se cierra en la tienda, con su propio contrato y el precio final con matriculación.`),
+            p("**Si no la quieres.** Dínoslo en ese plazo, por email o por teléfono, y te devolvemos la señal entera por el mismo medio de pago, como máximo en 14 días naturales. Si termina el plazo y no hemos cerrado la compra, la moto vuelve a la venta y te devolvemos la señal igualmente."),
+            p("**Si no podemos vendértela.** Si la moto tiene un defecto o no puede entregarse, te devolvemos la señal entera."),
+          ],
+        }]
+      : []),
     {
       title: "Opiniones de clientes",
       blocks: [p("Solo puede opinar quien ha comprado el producto en esta web: el enlace llega por email después de la entrega. Publicamos todas las opiniones, buenas y malas, salvo las que contengan insultos o datos personales, no hablen del producto o sean ilegales. No damos nada a cambio de una buena nota.")],

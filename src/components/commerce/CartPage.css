@@ -56,3 +56,12 @@
   .cl__info { grid-column: 2 / -1; }
   .cl .qty { justify-self: start; }
 }
+
+.cart__save { margin-top: 1.25rem; }
+details.cart__save { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0 1.2rem; }
+.cart__save summary { display: flex; gap: .6rem; align-items: center; min-height: 52px; font-weight: 600; font-size: .94rem; cursor: pointer; list-style: none; }
+.cart__save summary::-webkit-details-marker { display: none; }
+.cart__save svg { color: var(--brand); flex: none; }
+.cart__save form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .8rem; align-items: end; padding: .3rem 0 1.2rem; }
+.cart__save form > .check, .cart__save form > small, .cart__save form > .field__error { grid-column: 1 / -1; margin: 0; }
+p.cart__save { display: flex; gap: .6rem; align-items: center; }

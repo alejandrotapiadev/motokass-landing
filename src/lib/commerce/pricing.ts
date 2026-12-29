@@ -21,6 +21,7 @@ export interface CatalogProductRow {
   id: string;
   name: string;
   brand: string;
+  category?: string | null;
   sku: string | null;
   price: number | string;
   stock: number;
@@ -37,6 +38,7 @@ export interface PricedLine {
   sku: string | null;
   name: string;
   brand: string;
+  category: string | null;
   color: string | null;
   size: string | null;
   image: string | null;
@@ -135,6 +137,7 @@ export function priceItems(items: CheckoutItemInput[], rows: CatalogProductRow[]
       sku: variant?.sku ?? product.sku,
       name: product.name,
       brand: product.brand,
+      category: product.category ?? null,
       color: variant?.color ?? null,
       size: variant?.size ?? null,
       image: product.images?.[0] ?? null,

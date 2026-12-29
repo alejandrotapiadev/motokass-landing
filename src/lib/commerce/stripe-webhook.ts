@@ -20,6 +20,12 @@ export interface WebhookDeps {
   notifyPaid: (orderId: string) => Promise<unknown>;
   /** Factura rectificativa por el total devuelto hasta ahora (idempotente). */
   notifyRefunded?: (orderId: string, refundedCents: number) => Promise<unknown>;
+  /** Señales de motos: llevan `reservation_id` en los metadatos y no son pedidos. */
+  reservations?: {
+    paid: (s: Stripe.Checkout.Session) => Promise<"paid" | "unknown_order">;
+    expired: (reservationId: string) => Promise<unknown>;
+    refunded: (paymentIntentId: string, refundedCents: number) => Promise<boolean>;
+  };
 }
 
 export interface WebhookResponse {
@@ -33,6 +39,7 @@ function orderIdFromSession(s: Stripe.Checkout.Session): string | null {
 
 /** Marca el pedido como pagado y avisa. También la usa la conciliación diaria. */
 export async function applyPaidSession(s: Stripe.Checkout.Session, deps: WebhookDeps): Promise<"paid" | "ignored" | "unknown_order"> {
+  if (s.metadata?.reservation_id) return (await deps.reservations?.paid(s)) ?? "ignored";
   const orderId = orderIdFromSession(s);
   if (!orderId) return "ignored";
   try {
@@ -81,6 +88,11 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
     }
 
     case "checkout.session.expired": {
+      const reservationId = event.data.object.metadata?.reservation_id;
+      if (reservationId) {
+        await deps.reservations?.expired(reservationId);
+        return "expired";
+      }
       const orderId = orderIdFromSession(event.data.object);
       if (!orderId) return "ignored";
       await deps.repo.cancelPendingOrder(orderId, "session_expired");
@@ -106,6 +118,7 @@ export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps):
       if (!pi) return "ignored";
       const r = await deps.repo.recordRefund(pi, charge.amount_refunded);
       if (r.orderId) await deps.notifyRefunded?.(r.orderId, charge.amount_refunded);
+      if (!r.found && (await deps.reservations?.refunded(pi, charge.amount_refunded))) return "reservation_refunded";
       return r.found ? (r.full ? "refunded" : "partially_refunded") : "ignored";
     }
 

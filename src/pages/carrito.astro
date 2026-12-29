@@ -4,12 +4,17 @@ import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
 import CartPage from "../components/commerce/CartPage";
 import { getWhatsappNumber } from "../lib/site";
 import { isOnlineCheckoutReady } from "../lib/commerce/readiness";
+import { openSavedCart } from "../lib/commerce/saved-cart";
+
+// Carrito guardado: se abre desde el email, en cualquier dispositivo
+const saved = await openSavedCart(Astro.url.searchParams.get("g"));
+if (saved.length) Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
 
 <MainLayout title="Carrito | MOTOKASS" description="Tu carrito de compra en MOTOKASS." noindex>
   <div class="container cart-page">
     <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Carrito" }]} />
-    <CartPage client:load whatsappNumber={getWhatsappNumber()} onlineReady={isOnlineCheckoutReady()} now={Date.now()} />
+    <CartPage client:load whatsappNumber={getWhatsappNumber()} onlineReady={isOnlineCheckoutReady()} now={Date.now()} saved={saved} />
   </div>
 </MainLayout>
 

@@ -4,7 +4,7 @@
  * servicio que existe en la web: al añadir uno, hay que añadirlo aquí.
  */
 import LegalPage from "../components/legal/LegalPage.astro";
-import { isOnlineCheckoutConfigured } from "../lib/commerce/store-config";
+import { isOnlineCheckoutConfigured, STORE_CONFIG } from "../lib/commerce/store-config";
 import { SITE } from "../lib/site";
 
 const ga4 = Boolean(import.meta.env.PUBLIC_GA4_ID);
@@ -14,6 +14,11 @@ const uses = [
   { what: "Escribirnos o preguntar por una moto", data: "Nombre, email, teléfono si lo das y tu mensaje", why: "Contestarte", basis: "Lo has pedido tú (art. 6.1.b)", keep: "Hasta resolver tu consulta y lo que dure la relación si acaba en compra o reparación" },
   { what: "Pedir cita de taller", data: "Nombre, email, teléfono si lo das, moto, día, hora y notas", why: "Gestionar la cita y avisarte", basis: "Lo has pedido tú (art. 6.1.b)", keep: "3 años, por si hay que reclamar algo de la reparación" },
   { what: "Comprar o reservar", data: "Nombre, email, teléfono, dirección y, si pides factura, NIF y datos fiscales", why: "Cobrar, entregar, facturar y atender cambios, devoluciones y garantía", basis: "Contrato de compra (art. 6.1.b) y obligaciones fiscales (art. 6.1.c)", keep: "6 años, como pide el Código de Comercio" },
+  ...(STORE_CONFIG.motorcycleReservation.enabled
+    ? [{ what: "Reservar una moto con señal", data: "Nombre, email, teléfono y la moto", why: "Cobrar la señal, apartarla y llamarte", basis: "Contrato de reserva (art. 6.1.b) y obligaciones fiscales (art. 6.1.c)", keep: "6 años. Si no llegas a pagar, 30 días" }]
+    : []),
+  { what: "Mandarte tu carrito por email", data: "Email y lo que llevas en el carrito", why: "Que puedas abrirlo en otro dispositivo y, solo si lo marcas, recordártelo una vez", basis: "Lo has pedido tú (art. 6.1.b) y tu consentimiento para el recordatorio (art. 6.1.a)", keep: "30 días" },
+  { what: "Pedir que te avisemos de la próxima revisión", data: "Los de tu cita", why: "Mandarte un aviso cuando le toque", basis: "Tu consentimiento (art. 6.1.a)", keep: "Hasta el aviso o hasta que te des de baja" },
   { what: "Opinar sobre un producto", data: "El nombre que elijas, la nota y el texto", why: "Publicar opiniones de compradores reales", basis: "Tu consentimiento (art. 6.1.a)", keep: "Hasta que nos pidas quitarla" },
   { what: "«Avísame cuando vuelva»", data: "Email y producto", why: "Mandarte un solo aviso", basis: "Tu consentimiento (art. 6.1.a)", keep: "30 días después del aviso o 6 meses si no vuelve" },
   { what: "Suscribirte a las novedades", data: "Email", why: "Mandarte novedades y ofertas", basis: "Tu consentimiento (art. 6.1.a)", keep: "Hasta que te des de baja" },
@@ -56,7 +61,7 @@ const rights = [
     </tbody>
   </table>
   <p>Los campos obligatorios de cada formulario son los que necesitamos para atenderte. No tomamos decisiones automáticas sobre ti ni vendemos tus datos.</p>
-  <p>Solo te mandamos publicidad si te suscribes y confirmas tu email. Los avisos de un pedido o de una cita no son publicidad.</p>
+  <p>Solo te mandamos publicidad y recordatorios si los pides, y cada uno lleva un enlace para darte de baja. Los avisos de un pedido o de una cita no son publicidad.</p>
 
   <h2>Con quién los compartimos</h2>
   <p>Solo con los proveedores que hacen falta para darte el servicio, y con las administraciones cuando la ley lo exige:</p>

@@ -28,7 +28,7 @@ export function contactEmail(c: ContactInput): EmailContent {
 
 /* ─────────────── Citas ─────────────── */
 
-type Booking = Omit<AppointmentInput, "motivo"> & { motivo: string };
+type Booking = Omit<AppointmentInput, "motivo" | "avisar"> & { motivo: string };
 const service = (motivo: string) => SERVICES[motivo as keyof typeof SERVICES]?.label ?? motivo;
 const summary = (a: Booking, label: string) => box(label, appointmentWhen(a), [esc(`${service(a.motivo)} · ${a.vehiculo}`)]);
 const change = para(`¿Necesitas cambiarla? Contesta a este email o llama al ${tel(SITE.phoneDisplay)}.`, true);
@@ -82,6 +82,19 @@ export function confirmSubscription(url: string): EmailContent {
       preview: "Un clic y te avisamos de novedades y ofertas.",
       body: h1("Un clic más") + para("Has pedido recibir las novedades y ofertas de MOTOKASS. Confírmalo aquí:") + button(url, "Confirmar la suscripción")
         + para("Si no has sido tú, no hagas nada: sin confirmar no te escribimos.", true),
+    }),
+  };
+}
+
+export function launchEmail(siteUrl: string, unsubscribeUrl: string): EmailContent {
+  return {
+    subject: "Ya hemos abierto la nueva web de MOTOKASS",
+    unsubscribeUrl,
+    html: layout({
+      preview: "Motos Rieju y Sherco, equipamiento y taller en Ávila.",
+      unsubscribeUrl,
+      body: h1("La web ya está abierta") + para("Te apuntaste para que te avisáramos. Ya puedes ver las motos Rieju y Sherco y el equipamiento, y pedir cita en el taller.")
+        + button(siteUrl, "Entrar en la web"),
     }),
   };
 }

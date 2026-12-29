@@ -34,6 +34,7 @@ const MIGRATIONS = [
   "20261210_venta_online.sql",
   "20261228_catalogo_2027.sql",
   "20261229_posventa_2027.sql",
+  "20261230_segunda_etapa.sql",
 ];
 
 async function migrate(): Promise<PGlite> {

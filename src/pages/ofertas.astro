@@ -14,12 +14,14 @@ import { getActiveWorkshopOffers } from "../data/workshop-offers";
 import { getEquipmentOffers } from "../lib/catalog/equipment";
 import { categoryUrl, getActiveCategories } from "../lib/catalog/equipment-categories";
 import { toListItem } from "../lib/catalog/equipment-mapper";
+import { refreshMotorcycles } from "../lib/catalog/motorcycle-listings";
 import { getMotorcycleOffers, toLegacyMoto } from "../lib/catalog/motorcycles";
 import { formatPrice } from "../lib/catalog/types";
 import { LISTING_CACHE } from "../lib/http";
 
 Astro.response.headers.set("Cache-Control", LISTING_CACHE);
 const { products, source } = await getEquipmentOffers(48);
+await refreshMotorcycles();
 const motos = getMotorcycleOffers();
 const workshop = getActiveWorkshopOffers();
 const empty = !products.length && !motos.length && !workshop.length;

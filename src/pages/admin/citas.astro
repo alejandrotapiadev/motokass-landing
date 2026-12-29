@@ -6,7 +6,7 @@ import Icon from "../../components/ui/Icon.astro";
 import { APPOINTMENT_STATES, APPOINTMENT_TABS, listAppointments, serviceLabel, setAppointmentState, type Appointment, type AppointmentState, type AppointmentTab } from "../../lib/admin/appointments";
 import { dayTitle, whatsappPhone } from "../../lib/admin/format";
 import { hasDatabase, isUuid, openPanel, orNull, pageNumber, runAction } from "../../lib/admin/panel";
-import { longDay, madridClock } from "../../lib/commerce/delivery";
+import { addDays, longDay, madridClock } from "../../lib/commerce/delivery";
 import { sendWithResend } from "../../lib/commerce/server";
 import { appointmentConfirmed } from "../../lib/email/form-emails";
 
@@ -17,9 +17,11 @@ if (Astro.request.method === "POST") {
   return runAction(Astro, async (form) => {
     const id = form.get("id")?.toString(), state = form.get("estado")?.toString() ?? "";
     if (!isUuid(id) || !(state in APPOINTMENT_STATES)) return { ok: false, text: "Acción no válida." };
-    const cita = await setAppointmentState(id, state as AppointmentState);
+    const months = Number(form.get("avisar") ?? 0);
+    const remindOn = state === "completada" && [6, 12, 24].includes(months) ? addDays(madridClock().day, Math.round(months * 30.44)) : null;
+    const cita = await setAppointmentState(id, state as AppointmentState, remindOn);
     if (!cita) return { ok: false, text: "Esa cita ya no existe." };
-    if (state === "completada") return { ok: true, text: "Cita marcada como hecha." };
+    if (state === "completada") return { ok: true, text: remindOn ? `Cita hecha. Le recordaremos la revisión el ${longDay(remindOn)}.` : "Cita marcada como hecha." };
     if (state === "cancelada") return { ok: true, text: "Cita cancelada. Llama o escribe al cliente para decírselo." };
     try {
       await sendWithResend({ to: cita.email, ...appointmentConfirmed(cita) });
@@ -72,6 +74,9 @@ const message = (c: Appointment) => encodeURIComponent(`Hola, ${c.nombre.split("
                 {live && (
                   <form method="POST">
                     <input type="hidden" name="id" value={c.id} />
+                    {c.estado === "confirmada" && c.avisar_revision && (
+                      <label class="remind">Avisarle de la revisión<select class="input" name="avisar"><option value="6">en 6 meses</option><option value="12" selected>en 1 año</option><option value="24">en 2 años</option><option value="0">no avisar</option></select></label>
+                    )}
                     {c.estado === "pendiente" ? <button class="btn btn--sm btn--accent" name="estado" value="confirmada">Confirmar</button> : <button class="btn btn--sm btn--dark" name="estado" value="completada">Hecha</button>}
                     <button class="btn btn--sm btn--outline" name="estado" value="cancelada" data-confirm={`¿Cancelar la cita de ${c.nombre}?`}>Cancelar</button>
                   </form>
@@ -84,7 +89,7 @@ const message = (c: Appointment) => encodeURIComponent(`Hola, ${c.nombre.split("
     )) : <p class="ad-empty"><b>{list ? "No hay citas aquí" : "No se pueden leer las citas"}</b>{list ? "Las que pidan desde la web aparecen solas." : "Comprueba la conexión con la base de datos."}</p>}
     {list && <Pager total={list.total} size={SIZE} />}
   </section>
-  <p class="ad-hint">Al confirmar, el cliente recibe un email con el día y la hora. Si cancelas, avísale tú.</p>
+  <p class="ad-hint">Al confirmar, el cliente recibe un email con el día y la hora. Si cancelas, avísale tú. Al marcarla como hecha puedes elegir cuándo recordarle la próxima revisión, si lo pidió.</p>
 </AdminLayout>
 
 <style>
@@ -95,6 +100,8 @@ const message = (c: Appointment) => encodeURIComponent(`Hola, ${c.nombre.split("
 .list p { margin: .15rem 0 0; font-size: .92rem; }
 .contact { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
 .contact a { display: inline-flex; gap: .3rem; align-items: center; overflow-wrap: anywhere; }
-.list form { display: flex; gap: .5rem; }
+.list form { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: end; gap: .5rem; }
+.remind { display: grid; gap: .15rem; font-size: .76rem; color: var(--text-2); }
+.remind .input { min-height: 38px; }
 @media (max-width: 760px) { .list li { grid-template-columns: 56px minmax(0, 1fr); align-items: start; } .list form { grid-column: 1 / -1; } .list form .btn { flex: 1; } }
 </style>

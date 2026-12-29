@@ -1,5 +1,6 @@
 ---
 /** Un pedido: preparar en tres pasos, avisar al cliente y mover el dinero. */
+import { whenText } from "../../../lib/agenda";
 import AdminLayout from "../../../layouts/AdminLayout.astro";
 import Icon from "../../../components/ui/Icon.astro";
 import { hour, moneyInput, plural, shortDay, whatsappPhone, when } from "../../../lib/admin/format";
@@ -236,6 +237,7 @@ const CARRIERS = ["Correos Express", "CTT Express", "DHL", "GLS", "MRW", "Nacex"
         <h2>{pickup ? "Recogida en la tienda" : "Entrega"}</h2>
         <p>{o.customerName}<br />{!pickup && address && <>{address.line1}{address.line2 && `, ${address.line2}`}<br />{`${address.postalCode} ${address.city} (${address.province})`}<br /></>}{o.customerPhone && <><a href={`tel:${o.customerPhone}`}>{o.customerPhone}</a><br /></>}<a href={`mailto:${o.customerEmail}?subject=${encodeURIComponent(`Tu pedido ${o.orderNumber}`)}`}>{o.customerEmail}</a></p>
         {o.notes && <p class="ad-memo">{o.notes}</p>}
+        {o.fitting && <p class="ad-memo">{`Lo montamos en el taller: ${whenText(o.fitting.day, o.fitting.hour)}, ${o.fitting.vehicle}. `}<a class="link" href={`/admin/citas?ver=pendientes`}>Ver la cita</a></p>}
         {promise && preparing && <p class:list={["ad-promise", late && "ad-promise--late"]}>Prometido: {promise}{!pickup && <><br />{`${late ? "Tenía que haber salido" : "Tiene que salir"} ${relativeDay(dueDay(o))}`}</>}</p>}
         {whatsapp && <a class="btn btn--outline btn--sm btn--block" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hola, ${first}. Te escribimos de MOTOKASS por tu pedido ${o.orderNumber}. `)}`} target="_blank" rel="noopener"><Icon name="whatsapp" size={16} /> Escribir a {first}</a>}
         {preparing && !pickup && address && (

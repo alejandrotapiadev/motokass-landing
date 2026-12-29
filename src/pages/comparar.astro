@@ -1,9 +1,11 @@
 ---
 import MainLayout from "../layouts/MainLayout.astro";
 import ComparadorMotos from "../components/ComparadorMotos.jsx";
+import { refreshMotorcycles } from "../lib/catalog/motorcycle-listings";
 import { getAllMotorcycles, toLegacyMoto } from "../lib/catalog/motorcycles";
 
 // Mismo orden intercalado R1, S1, R2, S2… que el catálogo
+await refreshMotorcycles();
 const motos = getAllMotorcycles().map(toLegacyMoto);
 ---
 

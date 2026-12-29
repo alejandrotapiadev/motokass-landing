@@ -12,6 +12,7 @@ import { brandUrl } from "../../lib/catalog/brands";
 import { getCategory } from "../../lib/catalog/equipment-categories";
 import { MEASURES, rangeText, type SizeGuide } from "../../lib/catalog/size-guides";
 import { fitLabel } from "../../lib/catalog/fit";
+import { bikeLabel, fitsBike, fitText, readBike, sparesUrl, type Bike } from "../../lib/catalog/my-bike";
 import { addToCart } from "../../lib/commerce/actions";
 import { STORE_CONFIG, isOnlineCheckoutConfigured, shippingText } from "../../lib/commerce/store-config";
 import { pickupLine, returnsLine, shippingLine } from "../../lib/commerce/promise-text";
@@ -45,6 +46,8 @@ export default function ProductDetail({ product: p, guide = null, helpUrl, initi
   const [alertSize, setAlertSize] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [showSticky, setShowSticky] = useState(false);
+  /** La moto elegida en /recambios. Solo está en el navegador, por eso no sale en el HTML del servidor. */
+  const [bike, setBike] = useState<Bike | null>(null);
   const ctaRef = useRef<HTMLDivElement>(null);
   const now = useNow(serverNow);
 
@@ -66,6 +69,10 @@ export default function ProductDetail({ product: p, guide = null, helpUrl, initi
 
   useEffect(() => {
     track("view_product", { item_id: p.sku ?? p.id, item_name: p.name, item_brand: p.brand, item_category: p.category, price: p.price, currency: "EUR" });
+  }, [p.id]);
+
+  useEffect(() => {
+    if (p.compatibleModels.length) setBike(readBike());
   }, [p.id]);
 
   const images = useMemo(() => {
@@ -146,6 +153,14 @@ export default function ProductDetail({ product: p, guide = null, helpUrl, initi
           </p>
           {discount && <p className="pd__was">El precio tachado es el más bajo de los 30 días anteriores a la rebaja.</p>}
         </div>
+
+        {p.compatibleModels.length > 0 && (
+          bike ? (
+            fitsBike(p, bike)
+              ? <p className="notice notice--ok pd__bike"><Icon name="check" size={18} strokeWidth={2.4} /><span>{fitText(p, bike)}</span></p>
+              : <p className="notice notice--warn pd__bike"><Icon name="alert" size={18} /><span>No vale para tu {bikeLabel(bike)}. <a className="link" href={sparesUrl(bike)}>Ver los que sí</a></span></p>
+          ) : <p className="pd__bike is-muted"><Icon name="moto" size={18} /><span><a className="link" href="/recambios">Dinos qué moto tienes</a> y te decimos si le vale.</span></p>
+        )}
 
         {p.colors.length > 1 && (
           <fieldset className="pd__opt">

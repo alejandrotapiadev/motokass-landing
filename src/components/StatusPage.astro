@@ -7,17 +7,21 @@ interface Props {
   title: string;
   description: string;
   ok?: boolean;
+  /** Segundos para volver a cargar la página (mientras se confirma un pago). */
+  refresh?: number;
   links: { label: string; href: string }[];
 }
-const { title, description, ok = false, links } = Astro.props;
+const { title, description, ok = false, refresh, links } = Astro.props;
 ---
 
 <MainLayout title={`${title} | MOTOKASS`} description={description} noindex>
+  {refresh && <meta slot="head" http-equiv="refresh" content={String(refresh)} />}
   <section class="container sp">
     <span class:list={["sp__icon", { ok }]}><Icon name={ok ? "check" : "info"} size={28} strokeWidth={2.4} /></span>
     <h1 class="page-title">{title}</h1>
     <p><slot /></p>
-    <p class="sp__links">{links.map((l, i) => <a class={`btn ${i ? "btn--outline" : "btn--dark"}`} href={l.href}>{l.label}</a>)}</p>
+    {links.length > 0 && <p class="sp__links">{links.map((l, i) => <a class={`btn ${i ? "btn--outline" : "btn--dark"}`} href={l.href}>{l.label}</a>)}</p>}
+    <slot name="after" />
   </section>
 </MainLayout>
 
@@ -26,5 +30,6 @@ const { title, description, ok = false, links } = Astro.props;
 .sp__icon { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; background: var(--paper-2); color: var(--text-2); margin-bottom: 1.25rem; }
 .sp__icon.ok { background: var(--ok); color: #fff; }
 .sp p { color: var(--text-2); line-height: 1.6; max-width: 54ch; margin: 1rem 0 0; }
+.sp :global(form) { margin-top: 1.75rem; }
 .sp .sp__links { display: flex; flex-wrap: wrap; justify-content: center; gap: .7rem; margin-top: 1.75rem; }
 </style>

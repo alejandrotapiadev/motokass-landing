@@ -1,541 +1,250 @@
 ---
+/** Ficha de una moto: precio, si está en la tienda, reserva con señal y datos técnicos. */
 import MainLayout from "../../layouts/MainLayout.astro";
 import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
 import Icon from "../../components/ui/Icon.astro";
+import SpecList from "../../components/commerce/SpecList.astro";
+import ProductGrid from "../../components/commerce/ProductGrid";
+import { getEquipmentByUse } from "../../lib/catalog/equipment";
+import { byRelevance } from "../../lib/catalog/equipment-filters";
+import { toListItem } from "../../lib/catalog/equipment-mapper";
+import { EQUIPMENT_USES, useUrl, type EquipmentUseSlug } from "../../lib/catalog/equipment-uses";
+import { refreshMotorcycles } from "../../lib/catalog/motorcycle-listings";
 import { getMotorcycleBySlug, MOTO_SEGMENTS } from "../../lib/catalog/motorcycles";
-import { formatPriceRound, AVAILABILITY_SCHEMA } from "../../lib/catalog/types";
-import { whatsappUrl, SITE } from "../../lib/site";
+import { formatPriceRound } from "../../lib/catalog/types";
+import { RESERVATION_STEPS } from "../../lib/commerce/moto-reservations";
+import { isReservationReady } from "../../lib/commerce/readiness";
+import { STORE_CONFIG } from "../../lib/commerce/store-config";
+import { absoluteUrl, SITE, whatsappUrl } from "../../lib/site";
 
-const { slug } = Astro.params;
-const producto = getMotorcycleBySlug(slug ?? "");
+await refreshMotorcycles();
+const moto = getMotorcycleBySlug(Astro.params.slug ?? "");
+if (!moto) return Astro.rewrite("/404");
 
-if (!producto) {
-  return Astro.rewrite("/404");
-}
+const { brand, name, price, inStore, specs } = moto;
+const gone = moto.availability === "out_of_stock" && inStore === 0;
+const segment = MOTO_SEGMENTS.find((s) => moto.segments.includes(s.slug));
+const model = name.toLowerCase().startsWith(`${brand.toLowerCase()} `) ? name.slice(brand.length + 1) : name;
+const visit = `/cita-previa?motivo=prueba&moto=${encodeURIComponent(name)}`;
+const whatsapp = whatsappUrl(`Hola, me interesa la ${name}. `);
+const { deposit, holdDays } = STORE_CONFIG.motorcycleReservation;
+const bookable = isReservationReady() && inStore > 0;
+const steps = bookable ? RESERVATION_STEPS : [{ title: "Preguntas", text: "Te decimos si la tenemos, cuánto tarda y el precio final" }, ...RESERVATION_STEPS.slice(1)];
 
-const marca = producto.brand;
-const moto = {
-  modelo: producto.name,
-  specs: producto.specs as Record<string, string | number | boolean | null>,
-  precio_eur: producto.price,
-  imagen: producto.images[0] ?? "",
-  stock: producto.availability !== "out_of_stock",
-  categoria: producto.category ?? undefined,
-};
-const segmento = MOTO_SEGMENTS.find((s) => producto.segments.includes(s.slug));
-const pruebaUrl = `/cita-previa?motivo=prueba&moto=${encodeURIComponent(moto.modelo)}`;
-const wa = whatsappUrl(`Hola, me interesa la ${moto.modelo}. `);
-const modelo = moto.modelo.toLowerCase().startsWith(marca.toLowerCase() + " ")
-  ? moto.modelo.slice(marca.length + 1)
-  : moto.modelo;
+const state = gone
+  ? { icon: "clock", title: "Ahora no la tenemos", text: "Pregúntanos cuándo entra otra", tone: "" }
+  : inStore > 0
+    ? { icon: "store", title: `En la tienda de ${SITE.address.city}`, text: "Ven a verla cuando quieras, en horario de tienda", tone: "is-ok" }
+    : { icon: "store", title: "Pregúntanos si la tenemos en la tienda", text: `Si no está en ${SITE.address.city}, la pedimos a ${brand}`, tone: "" };
 
-// Schema Motorcycle (subtipo de Product). Offer solo si hay PVP publicado.
-const motoSchema = {
+/** Equipo para esa moto: el uso que más se le parece. */
+const USE: Record<string, EquipmentUseSlug> = { enduro: "enduro", trial: "trial", trail: "trail-carretera", carretera: "trail-carretera", ciudad: "trail-carretera" };
+const small = (specs.cilindrada_cc ?? 999) <= 125 && !moto.segments.includes("trial");
+const use = EQUIPMENT_USES.find((u) => u.slug === (small ? "primera-moto" : USE[moto.segments[0] ?? ""] ?? "trail-carretera"))!;
+const gear = (await getEquipmentByUse(use.slug)).products.filter((p) => p.availability !== "out_of_stock").sort(byRelevance).slice(0, 4);
+
+const SPECS: [key: string, label: string, unit?: string][] = [
+  ["cilindrada_cc", "Cilindrada", "cc"], ["tipo_motor", "Motor"], ["potencia_cv", "Potencia", "CV"], ["potencia_kw", "Potencia eléctrica", "kW"], ["par_motor_nm", "Par motor", "Nm"],
+  ["bateria_kwh", "Batería", "kWh"], ["autonomia_km", "Autonomía", "km"], ["velocidad_max_kmh", "Velocidad máxima", "km/h"], ["transmision", "Transmisión"], ["refrigeracion", "Refrigeración"],
+  ["peso_kg", "Peso", "kg"], ["altura_sillin_mm", "Altura del asiento", "mm"], ["deposito_litros", "Depósito", "l"], ["neumatico_delantero", "Neumático delantero"], ["neumatico_trasero", "Neumático trasero"], ["abs", "ABS"],
+];
+const number = (v: unknown) => (typeof v === "number" ? v.toLocaleString("es-ES") : String(v));
+const rows = SPECS.flatMap(([key, label, unit]) => {
+  const v = specs[key];
+  if (v == null || v === "") return [];
+  return [{ label, value: typeof v === "boolean" ? (v ? "Sí" : "No") : `${number(v)}${unit ? ` ${unit}` : ""}` }];
+});
+
+const schema = {
   "@context": "https://schema.org",
   "@type": "Motorcycle",
-  name: moto.modelo,
-  brand: { "@type": "Brand", name: marca },
-  model: modelo,
-  image: moto.imagen || undefined,
-  category: [producto.category, producto.subcategory].filter(Boolean).join(" / ") || undefined,
-  vehicleModelDate: producto.year ? String(producto.year) : undefined,
-  url: new URL(producto.url, SITE.url).toString(),
-  ...(producto.price != null
-    ? {
-        offers: {
-          "@type": "Offer",
-          priceCurrency: "EUR",
-          price: producto.price,
-          availability: AVAILABILITY_SCHEMA[producto.availability],
-          itemCondition: "https://schema.org/NewCondition",
-          seller: { "@type": "MotorcycleDealer", name: SITE.name },
-        },
-      }
-    : {}),
+  name,
+  brand: { "@type": "Brand", name: brand },
+  model,
+  image: moto.images[0] || undefined,
+  category: [moto.category, moto.subcategory].filter(Boolean).join(" / ") || undefined,
+  vehicleModelDate: moto.year ? String(moto.year) : undefined,
+  url: absoluteUrl(moto.url),
+  // Sin precio publicado no hay oferta que declarar
+  ...(price != null && {
+    offers: {
+      "@type": "Offer", priceCurrency: "EUR", price, url: absoluteUrl(moto.url),
+      availability: `https://schema.org/${gone ? "OutOfStock" : inStore > 0 ? "InStock" : "BackOrder"}`,
+      itemCondition: "https://schema.org/NewCondition",
+      seller: { "@type": "MotorcycleDealer", name: SITE.name },
+    },
+  }),
 };
-
-const specsLabels: Record<string, string> = {
-  cilindrada_cc:       "Cilindrada",
-  tipo_motor:          "Motor",
-  potencia_cv:         "Potencia",
-  potencia_kw:         "Potencia eléctrica",
-  par_motor_nm:        "Par motor",
-  transmision:         "Transmisión",
-  refrigeracion:       "Refrigeración",
-  peso_kg:             "Peso",
-  altura_sillin_mm:    "Altura de sillín",
-  deposito_litros:     "Depósito",
-  neumatico_delantero: "Neumático delantero",
-  neumatico_trasero:   "Neumático trasero",
-  abs:                 "ABS",
-  bateria_kwh:         "Batería",
-  autonomia_km:        "Autonomía",
-  velocidad_max_kmh:   "Velocidad máx.",
-};
-
-const specsOrder = [
-  "cilindrada_cc", "tipo_motor", "potencia_cv", "potencia_kw", "par_motor_nm",
-  "bateria_kwh", "autonomia_km", "velocidad_max_kmh",
-  "transmision", "refrigeracion",
-  "peso_kg", "altura_sillin_mm", "deposito_litros",
-  "neumatico_delantero", "neumatico_trasero", "abs",
-];
-
-const specsVisibles = specsOrder
-  .filter(k => k in moto.specs)
-  .map(k => ({ k, v: (moto.specs as Record<string, unknown>)[k] }))
-  .filter(({ v }) => v !== null && v !== undefined)
-  .map(({ k, v }) => ({
-    label: specsLabels[k] ?? k,
-    valor: k === "cilindrada_cc"       ? `${v} cc`
-         : k === "potencia_cv"         ? `${v} CV`
-         : k === "potencia_kw"         ? `${v} kW`
-         : k === "par_motor_nm"        ? `${v} Nm`
-         : k === "peso_kg"             ? `${v} kg`
-         : k === "altura_sillin_mm"    ? `${v} mm`
-         : k === "deposito_litros"     ? `${v} L`
-         : k === "bateria_kwh"         ? `${v} kWh`
-         : k === "autonomia_km"        ? `${v} km`
-         : k === "velocidad_max_kmh"   ? `${v} km/h`
-         : k === "abs"                 ? (v ? "Sí" : "No")
-         : String(v),
-  }));
 ---
 
 <MainLayout
-  title={`${moto.modelo} | MOTOKASS`}
-  description={`Ficha técnica de la ${moto.modelo}. Distribuidor oficial ${marca} en Ávila.${moto.precio_eur != null ? ` PVP ${formatPriceRound(moto.precio_eur)}.` : ""} Financiación, prueba de moto y taller propio en MOTOKASS.`}
-  ogImage={moto.imagen}
+  title={`${name} | MOTOKASS`}
+  description={`${name}${price != null ? `: PVP ${formatPriceRound(price)}` : ""}. Ficha técnica, precio y reserva en MOTOKASS, distribuidor oficial ${brand} en Ávila, con taller propio.`}
+  ogImage={moto.images[0]}
 >
-  <script slot="head" type="application/ld+json" set:html={JSON.stringify(motoSchema)} />
-  <div class="page-wrapper" data-moto={moto.modelo} data-marca={marca} data-precio={moto.precio_eur ?? ""}>
-    <Breadcrumbs
-      class="ficha-crumbs"
-      items={[
-        { label: "Inicio", href: "/" },
-        { label: "Motos", href: "/catalogo" },
-        ...(segmento ? [{ label: segmento.name, href: `/catalogo?segmento=${segmento.slug}` }] : []),
-        { label: moto.modelo },
-      ]}
-    />
+  <Fragment slot="head">
+    <meta name="mk-help" content={`Hola MOTOKASS, me interesa la ${name}: `} />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(schema).replace(/</g, "\\u003c")} />
+  </Fragment>
 
-    <div class="ficha">
-      <!-- Imagen -->
-      <div class="ficha__imagen">
-        <img src={moto.imagen} alt={moto.modelo} loading="eager" decoding="async" />
-        {!moto.stock && <div class="badge-agotada">Sin stock</div>}
-      </div>
+  <div class="container mt" data-moto={name} data-brand={brand} data-price={price ?? ""}>
+    <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Motos", href: "/catalogo" }, ...(segment ? [{ label: segment.name, href: `/catalogo?segmento=${segment.slug}` }] : []), { label: model }]} />
+    {Astro.url.searchParams.get("reserva") === "cancelada" && <p class="notice notice--info mt__back" role="status">No se ha cobrado nada. La moto vuelve a estar libre: puedes reservarla cuando quieras.</p>}
 
-      <!-- Detalles -->
-      <div class="ficha__detalles">
-        <span class={`marca-badge marca-badge--${marca.toLowerCase()}`}>{marca}</span>
-        <h1>{moto.modelo}</h1>
-        {moto.precio_eur != null ? (
-          <div class="precio"><small>PVP</small> {formatPriceRound(moto.precio_eur)}</div>
-        ) : (
-          <div class="precio precio--ask">Consultar precio</div>
-        )}
-        <p class="precio-nota">Pregúntanos por la financiación, la disponibilidad y el precio final con matriculación.</p>
-
-        <div class="ctas">
-          <a href={pruebaUrl} class="btn btn--accent" data-track="book_test_ride" data-track-location="moto_detail" data-track-moto={moto.modelo}>
-            <Icon name="key" size={18} /> Reservar prueba
-          </a>
-          <a href="#interes" class="btn btn--outline">{moto.stock ? "Contactar" : "Avisarme cuando esté"}</a>
-          <a href={wa} class="ctas__wa" target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="moto_detail">
-            <Icon name="whatsapp" size={18} /> Preguntar por WhatsApp
-          </a>
+    <div class="mt__top">
+      <div class="mt__img">{moto.images[0] ? <img src={moto.images[0]} alt={name} width="1200" height="800" fetchpriority="high" decoding="async" /> : <Icon name="moto" size={96} strokeWidth={1} />}</div>
+      <div class="mt__buy">
+        <div>
+          <span class="mt__brand">{[brand, segment?.name, specs.cilindrada_cc ? `${specs.cilindrada_cc} cc` : null].filter(Boolean).join(" · ")}</span>
+          <h1 class="page-title">{model}</h1>
         </div>
-
-        <!-- Specs -->
-        <div class="specs">
-          <h2>Especificaciones técnicas</h2>
-          <ul class="specs__lista">
-            {specsVisibles.map(({ label, valor }) => (
-              <li>
-                <span class="specs__label">{label}</span>
-                <span class="specs__valor">{valor}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-      </div>
-    </div>
-
-    <!-- Formulario de interés -->
-    <div class="interes-section" id="interes">
-      <div class="interes-card">
-        <h2>{moto.stock ? "¿Te interesa esta moto?" : "¿Quieres que te avisemos?"}</h2>
-        <p>
-          {moto.stock
-            ? "Déjanos tus datos y nos ponemos en contacto contigo para resolver dudas, organizar una prueba o gestionar la compra."
-            : "Dinos cómo contactarte y te avisamos en cuanto tengamos stock disponible."}
+        <p class="mt__price">
+          <b>{price != null ? formatPriceRound(price) : "Pregúntanos el precio"}</b>
+          <span>{price != null ? "PVP con IVA. La matriculación va aparte: te damos el precio final antes de decidir." : "Te damos el precio final, con matriculación, en el día."}</span>
         </p>
+        <p class="mt__state"><Icon name={state.icon} size={20} /><span><b class={state.tone}>{state.title}</b><small>{state.text}</small></span></p>
+        <p class="mt__state"><Icon name="wrench" size={20} /><span><b>Distribuidor oficial {brand}</b><small>Garantía, revisiones y recambio en nuestro taller</small></span></p>
 
-        <div id="interes-success" class="alert alert--success" hidden aria-live="polite">
-          Mensaje enviado. Te contactaremos lo antes posible.
-        </div>
-        <div id="interes-error" class="alert alert--error" hidden aria-live="polite"></div>
-
-        <form id="interes-form" class="interes-form" novalidate>
-          <input type="hidden" name="moto" value={moto.modelo} />
-
-          <div class="form-row">
-            <div class="form-group">
-              <label for="i-nombre">Nombre <span class="req">*</span></label>
-              <input type="text" id="i-nombre" name="name" required placeholder="Tu nombre" />
-              <span class="field-error" id="i-nombre-error"></span>
-            </div>
-            <div class="form-group">
-              <label for="i-email">Email <span class="req">*</span></label>
-              <input type="email" id="i-email" name="email" required placeholder="tu@email.com" />
-              <span class="field-error" id="i-email-error"></span>
-            </div>
+        {bookable ? (
+          <section class="card mt__book" id="reservar">
+            <h2>Resérvala por {formatPriceRound(deposit)}</h2>
+            <p>Se descuentan del precio. Si al verla no te convence, te los devolvemos.</p>
+            <ul>
+              <li><Icon name="check" size={16} strokeWidth={2.4} /> La apartamos a tu nombre {holdDays} días</li>
+              <li><Icon name="check" size={16} strokeWidth={2.4} /> Pagas la señal con tarjeta o Bizum</li>
+              <li><Icon name="check" size={16} strokeWidth={2.4} /> El resto, en la tienda o por transferencia</li>
+            </ul>
+            <details>
+              <summary class="btn btn--accent btn--block">Reservar con {formatPriceRound(deposit)}</summary>
+              <form id="reserve-form" class="fields fields--stack">
+                <input type="hidden" name="slug" value={moto.slug} />
+                <label class="field full">Nombre y apellidos <input name="name" autocomplete="name" required minlength="2" maxlength="120" /></label>
+                <label class="field">Teléfono <input name="phone" type="tel" autocomplete="tel" required maxlength="20" /></label>
+                <label class="field">Email <input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+                <label class="check full"><input type="checkbox" name="acceptTerms" required /><span>He leído y acepto las <a href="/condiciones-venta#reserva-motos" target="_blank" rel="noopener">condiciones de la reserva</a> y la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a>.</span></label>
+                <p class="notice notice--error full" data-form-error role="alert" hidden></p>
+                <button type="submit" class="btn btn--accent btn--block full"><Icon name="lock" size={17} /> Pagar la señal</button>
+              </form>
+              <p class="notice notice--ok" data-form-ok tabindex="-1" hidden>Abriendo el pago seguro…</p>
+            </details>
+            <a class="btn btn--outline btn--block" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="moto_detail"><Icon name="whatsapp" size={18} /> Preguntar por esta moto</a>
+          </section>
+        ) : (
+          <div class="mt__acts">
+            <a class="btn btn--accent btn--block" href={whatsapp} target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="moto_detail"><Icon name="whatsapp" size={18} /> {gone ? "Avisadme cuando entre" : "Preguntar por esta moto"}</a>
+            {!gone && <a class="btn btn--outline btn--block" href={visit} data-track="book_test_ride" data-track-location="moto_detail" data-track-moto={name}><Icon name="calendar" size={18} /> Pedir cita para verla</a>}
           </div>
-
-          <div class="form-group">
-            <label for="i-telefono">Teléfono <span class="opt">(opcional)</span></label>
-            <input type="tel" id="i-telefono" name="phone" placeholder="600 000 000" />
-          </div>
-
-          <div class="form-group">
-            <label for="i-mensaje">Mensaje <span class="opt">(opcional)</span></label>
-            <textarea id="i-mensaje" name="userMessage" rows="3" placeholder="¿Alguna pregunta o comentario?"></textarea>
-          </div>
-
-          <button type="submit" id="interes-btn" class="btn-primary">
-            <span id="interes-btn-text">Enviar</span>
-            <span id="interes-btn-loading" hidden>Enviando...</span>
-          </button>
-        </form>
+        )}
       </div>
     </div>
 
+    <section class="mt__steps" aria-labelledby="steps-title">
+      <h2 id="steps-title" class="sub-title">{bookable ? "De la reserva a la primera salida" : "Así la compras"}</h2>
+      <ol>{steps.map((s, i) => <li><i>{i + 1}</i><b>{s.title}</b><span>{s.text}</span></li>)}</ol>
+    </section>
+
+    <div class="mt__info">
+      <section>
+        <h2 class="sub-title">Ficha técnica</h2>
+        <SpecList rows={rows} />
+        <p class="is-muted mt__src">Datos de {brand}. El equipamiento y los colores pueden cambiar.</p>
+      </section>
+      <section class="card card--soft" id="interes">
+        <form id="interest-form">
+          <h2 class="sub-title">Pregúntanos por email</h2>
+          <input type="hidden" name="moto" value={name} />
+          <div class="fields fields--stack">
+            <label class="field">Nombre <input name="name" autocomplete="name" required minlength="2" maxlength="120" /></label>
+            <label class="field">Teléfono (opcional) <input name="phone" type="tel" autocomplete="tel" maxlength="20" /></label>
+            <label class="field full">Email <input name="email" type="email" autocomplete="email" required maxlength="254" /></label>
+            <label class="field full">¿Qué quieres saber? (opcional) <textarea name="message" rows="3" maxlength="4000" placeholder="Disponibilidad, precio final, si cogemos la tuya…"></textarea></label>
+          </div>
+          <p class="notice notice--error" data-form-error role="alert" hidden></p>
+          <button type="submit" class="btn btn--dark">Enviar</button>
+          <p class="mt__legal">MOTOKASS usa estos datos solo para contestarte. <a class="link" href="/privacidad">Privacidad</a></p>
+        </form>
+        <div data-form-ok tabindex="-1" hidden>
+          <h2 class="sub-title">Mensaje enviado</h2>
+          <p class="is-muted">Te contestamos por email o por teléfono, en horario de tienda.</p>
+        </div>
+      </section>
+    </div>
   </div>
+
+  <section class="section section--alt" aria-labelledby="gear-title">
+    <div class="container">
+      <div class="section-head">
+        <h2 id="gear-title">Para salir con ella</h2>
+        <a class="link-arrow" href={useUrl(use.slug)}>Equipamiento de {use.name.toLowerCase()} <Icon name="arrow-right" size={16} /></a>
+      </div>
+      {gear.length > 0 && <ProductGrid products={gear.map(toListItem)} />}
+      <a class="card mt__parts" href={`/recambios?moto=${moto.slug}`}><Icon name="wrench" size={26} strokeWidth={1.6} /><span><b>Recambio para tu {model}</b><small>Kits de mantenimiento, frenos y transmisión, con montaje en el taller</small></span><Icon name="arrow-right" size={18} /></a>
+    </div>
+  </section>
 </MainLayout>
 
 <script>
   import { track } from "../../lib/analytics";
-  const wrapper = document.querySelector<HTMLElement>(".page-wrapper[data-moto]");
-  if (wrapper) {
-    track("view_motorcycle", {
-      item_name: wrapper.dataset.moto,
-      item_brand: wrapper.dataset.marca,
-      price: wrapper.dataset.precio ? Number(wrapper.dataset.precio) : null,
-      currency: "EUR",
-    });
-  }
+  import { sendForm } from "../../lib/send-form";
 
-  const form = document.getElementById("interes-form") as HTMLFormElement;
-  const btn = document.getElementById("interes-btn") as HTMLButtonElement;
-  const btnText = document.getElementById("interes-btn-text")!;
-  const btnLoading = document.getElementById("interes-btn-loading")!;
-  const successMsg = document.getElementById("interes-success")!;
-  const errorMsg = document.getElementById("interes-error")!;
+  const page = document.querySelector<HTMLElement>("[data-moto]")!;
+  const { moto, brand, price } = page.dataset;
+  track("view_motorcycle", { item_name: moto, item_brand: brand, price: price ? Number(price) : null, currency: "EUR" });
 
-  function showFieldError(id: string, msg: string) {
-    const err = document.getElementById(id);
-    if (err) err.textContent = msg;
-  }
-
-  function clearErrors() {
-    document.querySelectorAll<HTMLElement>(".field-error").forEach(el => (el.textContent = ""));
-  }
-
-  function validate(name: string, email: string): boolean {
-    let ok = true;
-    clearErrors();
-    if (!name.trim()) { showFieldError("i-nombre-error", "Campo obligatorio"); ok = false; }
-    if (!email.trim()) { showFieldError("i-email-error", "Campo obligatorio"); ok = false; }
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showFieldError("i-email-error", "Email no válido"); ok = false; }
-    return ok;
-  }
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    successMsg.hidden = true;
-    errorMsg.hidden = true;
-
-    const fd = new FormData(form);
-    const name = fd.get("name") as string;
-    const email = fd.get("email") as string;
-    const phone = fd.get("phone") as string;
-    const motoNombre = fd.get("moto") as string;
-    const userMessage = fd.get("userMessage") as string;
-
-    if (!validate(name, email)) return;
-
-    const message = `Me interesa la moto: ${motoNombre}.${userMessage?.trim() ? `\n\n${userMessage}` : ""}`;
-
-    btn.disabled = true;
-    btnText.hidden = true;
-    btnLoading.hidden = false;
-
-    try {
-      const res = await fetch("/api/contacto", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, phone, message }),
-      });
-      const json = await res.json();
-
-      if (res.ok) {
-        form.reset();
-        successMsg.hidden = false;
-        successMsg.scrollIntoView({ behavior: "smooth", block: "center" });
-      } else {
-        errorMsg.textContent = json.error || "Error al enviar. Inténtalo de nuevo.";
-        errorMsg.hidden = false;
-      }
-    } catch {
-      errorMsg.textContent = "Error de conexión. Inténtalo de nuevo.";
-      errorMsg.hidden = false;
-    } finally {
-      btn.disabled = false;
-      btnText.hidden = false;
-      btnLoading.hidden = true;
-    }
-  });
+  sendForm(document.getElementById("interest-form") as HTMLFormElement, "/api/contacto", () => track("contact_form", { topic: "moto", moto }));
+  const reserve = document.getElementById("reserve-form") as HTMLFormElement | null;
+  if (reserve) sendForm(reserve, "/api/reservar-moto", (_sent, reply) => window.location.assign(reply.url));
 </script>
 
 <style>
-.page-wrapper {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 2rem 1.5rem 4rem;
-}
-
-.page-wrapper :global(.ficha-crumbs) { margin-bottom: 2rem; }
-
-.precio small { font-size: .8rem; color: var(--text-2); letter-spacing: .1em; }
-.precio--ask { font-size: 1.5rem; }
-.precio-nota { margin: -.5rem 0 0; font-size: .85rem; color: var(--text-2); }
-.ctas { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
-.ctas__wa { display: inline-flex; align-items: center; gap: .4rem; font-size: .88rem; font-weight: 600; color: #128c4a; padding: .5rem 0; }
-.ctas__wa:hover { text-decoration: underline; }
-
-/* FICHA GRID */
-.ficha {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3rem;
-  margin-bottom: 3rem;
-}
-
-.ficha__imagen {
-  position: relative;
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: #fff;
-  border: 1px solid var(--line);
-  aspect-ratio: 4/3;
-}
-
-.ficha__imagen img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.badge-agotada {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  background: #6b7280;
-  color: white;
-  font-size: .8rem;
-  font-weight: 700;
-  padding: .3rem .8rem;
-  border-radius: 999px;
-  text-transform: uppercase;
-}
-
-/* DETALLES */
-.ficha__detalles {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.marca-badge {
-  display: inline-block;
-  font-size: .75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: .5px;
-  padding: .25rem .65rem;
-  border-radius: 999px;
-  color: white;
-  width: fit-content;
-}
-
-.marca-badge--rieju  { background: #dc2626; }
-.marca-badge--sherco { background: #0d9488; }
-
-.ficha__detalles h1 {
-  font-size: clamp(2.2rem, 4vw, 3.2rem);
-  font-weight: 800;
-  text-transform: uppercase;
-  color: var(--text);
-  line-height: 1;
-  margin: 0;
-}
-
-.precio {
-  font-size: 2.2rem;
-  font-weight: 800;
-  color: var(--text);
-}
-
-/* SPECS */
-.specs h2 {
-  font-size: 1rem;
-  font-weight: 700;
-  color: #374151;
-  margin-bottom: .75rem;
-  text-transform: uppercase;
-  letter-spacing: .5px;
-}
-
-.specs__lista {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.specs__lista li {
-  display: flex;
-  justify-content: space-between;
-  padding: .65rem 1rem;
-  font-size: .9rem;
-}
-
-.specs__lista li:nth-child(even) { background: #f8fafc; }
-
-.specs__label { font-weight: 600; color: #555; }
-.specs__valor { color: #1e293b; }
-
-/* BUTTONS */
-.btn-primary {
-  display: block;
-  text-align: center;
-  padding: .9rem 1.5rem;
-  background: var(--color-primary);
-  color: white;
-  border: none;
-  border-radius: 10px;
-  font-size: 1rem;
-  font-weight: 700;
-  text-decoration: none;
-  cursor: pointer;
-  transition: filter .2s, transform .15s;
-}
-
-.btn-primary:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
-.btn-primary:disabled { opacity: .7; cursor: not-allowed; }
-
-.btn-primary--outline {
-  background: transparent;
-  border: 2px solid var(--color-primary);
-  color: var(--color-primary);
-}
-
-.btn-primary--outline:hover { background: var(--color-primary); color: white; }
-
-.btn-secondary {
-  display: block;
-  text-align: center;
-  padding: .85rem 1.5rem;
-  background: transparent;
-  color: #64748b;
-  border: 1.5px solid #e5e7eb;
-  border-radius: 10px;
-  font-size: .95rem;
-  font-weight: 600;
-  text-decoration: none;
-  transition: border-color .2s, color .2s;
-}
-
-.btn-secondary:hover { border-color: var(--color-primary); color: var(--color-primary); }
-
-/* INTERÉS */
-.interes-section {
-  max-width: 680px;
-  margin: 0 auto;
-}
-
-.interes-card {
-  background: white;
-  border-radius: 16px;
-  padding: 2.5rem 2rem;
-  box-shadow: 0 4px 24px rgba(0,0,0,.07);
-}
-
-.interes-card h2 {
-  font-size: 1.4rem;
-  font-weight: 700;
-  color: var(--color-primary);
-  margin-bottom: .5rem;
-}
-
-.interes-card > p {
-  color: #64748b;
-  margin-bottom: 1.75rem;
-  line-height: 1.6;
-}
-
-.alert {
-  padding: 1rem 1.25rem;
-  border-radius: 10px;
-  margin-bottom: 1.5rem;
-  font-size: .9rem;
-  font-weight: 500;
-}
-
-.alert--success { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
-.alert--error   { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-
-.interes-form { display: flex; flex-direction: column; gap: 1.1rem; }
-
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-
-.form-group { display: flex; flex-direction: column; }
-
-label {
-  font-size: .85rem;
-  font-weight: 600;
-  color: #374151;
-  margin-bottom: .35rem;
-}
-
-.req { color: #dc2626; }
-.opt { font-weight: 400; color: #9ca3af; font-size: .78rem; }
-
-input, textarea {
-  padding: .7rem .9rem;
-  border: 1.5px solid #e5e7eb;
-  border-radius: 8px;
-  font-size: .95rem;
-  transition: border-color .2s;
-  box-sizing: border-box;
-}
-
-input:focus, textarea:focus { outline: none; border-color: var(--color-primary); }
-
-textarea { resize: vertical; min-height: 80px; }
-
-.field-error { color: #dc2626; font-size: .75rem; margin-top: .25rem; min-height: .9rem; }
-
-@media (max-width: 768px) {
-  .ficha { grid-template-columns: 1fr; gap: 1.5rem; }
-  .form-row { grid-template-columns: 1fr; }
+.mt { padding-top: 1.1rem; }
+.mt__back { margin: 1rem 0 0; }
+.mt__top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 3rem; align-items: start; margin-top: 1.25rem; }
+.mt__img { display: grid; place-items: center; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 2rem; color: var(--line); }
+.mt__img img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; }
+.mt__buy { display: grid; gap: 1.1rem; }
+.mt__brand { font-size: .78rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--brand); }
+.mt .page-title { margin-top: .3rem; }
+.mt__price { margin: 0; display: grid; gap: .4rem; }
+.mt__price b { font-family: var(--font-display); font-weight: 800; font-size: 2.5rem; line-height: 1; }
+.mt__price span { font-size: .9rem; color: var(--text-2); line-height: 1.5; }
+.mt__state { display: flex; gap: .8rem; margin: 0; line-height: 1.45; }
+.mt__state :global(svg) { color: var(--brand); flex: none; margin-top: 2px; }
+.mt__state small { display: block; color: var(--text-2); font-size: .88rem; }
+.mt__acts { display: grid; gap: .6rem; margin-top: .3rem; }
+.mt__book { border: 2px solid var(--ink); display: grid; gap: .8rem; padding: 1.4rem; }
+.mt__book h2 { font-family: var(--font-display); font-size: 1.7rem; font-weight: 800; text-transform: uppercase; margin: 0; line-height: 1; }
+.mt__book > p { margin: 0; color: var(--text-2); font-size: .93rem; line-height: 1.5; }
+.mt__book ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; font-size: .92rem; }
+.mt__book li { display: flex; gap: .5rem; align-items: center; }
+.mt__book li :global(svg) { color: var(--ok); flex: none; }
+.mt__book summary { list-style: none; cursor: pointer; }
+.mt__book summary::-webkit-details-marker { display: none; }
+.mt__book details[open] summary { display: none; }
+.mt__steps { padding: 3rem 0 1rem; }
+.mt__steps ol { list-style: none; padding: 0; margin: 1.2rem 0 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+.mt__steps li { background: var(--paper-2); border-radius: var(--radius-lg); padding: 1.2rem; display: grid; align-content: start; gap: .25rem; }
+.mt__steps i { width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; font-style: normal; font-weight: 700; display: grid; place-items: center; margin-bottom: .5rem; }
+.mt__steps span { font-size: .9rem; color: var(--text-2); line-height: 1.5; }
+.mt__info { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 3rem; align-items: start; padding: 2.5rem 0 4rem; }
+.mt__src { font-size: .82rem; margin: .8rem 0 0; }
+.mt__info .card { padding: 1.5rem; }
+.mt__info form > .fields { margin: 1.1rem 0; }
+.mt__legal { font-size: .82rem; color: var(--text-2); margin: .8rem 0 0; }
+.mt__parts { display: flex; align-items: center; gap: 1rem; padding: 1.1rem 1.3rem; background: #fff; }
+.mt__parts:not(:first-child) { margin-top: 1.5rem; }
+.mt__parts :global(svg) { color: var(--brand); flex: none; }
+.mt__parts span { flex: 1; }
+.mt__parts small { display: block; color: var(--text-2); font-size: .88rem; }
+.mt__parts:hover { border-color: var(--ink); }
+@media (max-width: 900px) {
+  .mt__top { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; margin-top: .9rem; }
+  .mt__img { padding: .5rem; }
+  .mt__price b { font-size: 2.1rem; }
+  .mt__steps { padding-top: 2.25rem; }
+  .mt__steps ol { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
+  .mt__steps li { grid-template-columns: 30px minmax(0, 1fr); column-gap: .9rem; padding: 1rem; }
+  .mt__steps i { grid-row: 1 / 3; margin: 0; }
+  .mt__info { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding: 2rem 0 2.75rem; }
 }
 </style>

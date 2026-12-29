@@ -15,6 +15,7 @@ import { getProductReviews } from "../../lib/catalog/equipment-reviews";
 import { getSizeGuides } from "../../lib/catalog/size-guides-repo";
 import { findGuide } from "../../lib/catalog/size-guides";
 import { getMotorcycleBySlug } from "../../lib/catalog/motorcycles";
+import { yearsText } from "../../lib/catalog/my-bike";
 import { productSchema } from "../../lib/catalog/product-schema";
 import type { EquipmentProduct } from "../../lib/catalog/types";
 import { EQUIPMENT_USES, productUses, useUrl } from "../../lib/catalog/equipment-uses";
@@ -110,6 +111,7 @@ const parent = spare ? { label: "Recambios", href: "/recambios" } : { label: cat
         {models.length > 0 && (
           <section>
             <h2 class="sub-title">Le vale a</h2>
+            {yearsText(product) && <p>Motos {product.compatibleFrom && product.compatibleTo ? `de ${yearsText(product)}` : yearsText(product)}.</p>}
             <ul class="ticks">{models.map((m) => <li><a class="link" href={m.url}>{m.name}</a></li>)}</ul>
           </section>
         )}

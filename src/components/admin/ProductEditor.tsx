@@ -283,6 +283,11 @@ export default function ProductEditor({ initial, data, models, alerts = 0 }: Pro
                     </label>
                   ))}
                 </div>
+                <div className="fields pe-years">
+                  <Text name="compatibleFrom" label="Desde el año" inputMode="numeric" maxLength={4} placeholder="Todos" />
+                  <Text name="compatibleTo" label="Hasta el año" inputMode="numeric" maxLength={4} placeholder="Todos" />
+                </div>
+                {!form.compatibleModels.length && <p className="ad-hint">Sin modelos marcados, no sale cuando el cliente elige su moto.</p>}
               </section>
             )}
           </div>

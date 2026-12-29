@@ -24,7 +24,9 @@ ALTER TABLE orders
   ADD COLUMN IF NOT EXISTS checked_at           TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS packed_at            TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS package_type         TEXT CHECK (package_type IS NULL OR package_type IN ('sobre','caja-m','caja-l','otra')),
-  ADD COLUMN IF NOT EXISTS internal_note        TEXT CHECK (internal_note IS NULL OR length(internal_note) <= 1000);
+  ADD COLUMN IF NOT EXISTS internal_note        TEXT CHECK (internal_note IS NULL OR length(internal_note) <= 1000),
+  -- «Te lo montamos»: {day, hour, vehicle} elegidos al comprar
+  ADD COLUMN IF NOT EXISTS fitting              JSONB;
 
 -- create_checkout_order() pasa a guardar también los datos nuevos. La función
 -- original se conserva como _create_checkout_order_base.
@@ -46,18 +48,19 @@ BEGIN
       promised_from       = NULLIF(p_order->>'promised_from', '')::DATE,
       promised_to         = NULLIF(p_order->>'promised_to', '')::DATE,
       terms_version       = NULLIF(p_order->>'terms_version', ''),
-      analytics_client_id = NULLIF(p_order->>'analytics_client_id', '')
+      analytics_client_id = NULLIF(p_order->>'analytics_client_id', ''),
+      fitting             = NULLIF(p_order->'fitting', 'null'::JSONB)
     WHERE id = (r->>'order_id')::UUID;
   END IF;
   RETURN r;
 END;
 $$ LANGUAGE plpgsql;
 
--- El checkout también necesita saber qué artículos se piden a la marca.
+-- El checkout también necesita saber qué artículos se piden a la marca y cuáles se pueden montar.
 CREATE OR REPLACE FUNCTION get_checkout_catalog(p_product_ids UUID[]) RETURNS JSONB AS $$
   SELECT COALESCE(jsonb_agg(jsonb_build_object(
     'id', p.id, 'name', p.name, 'brand', p.brand, 'sku', p.sku, 'price', p.price,
-    'stock', p.stock, 'active', p.active, 'images', to_jsonb(p.images), 'lead_days', p.supplier_lead_days,
+    'stock', p.stock, 'active', p.active, 'images', to_jsonb(p.images), 'lead_days', p.supplier_lead_days, 'category', p.category,
     'variants', COALESCE((
       SELECT jsonb_agg(jsonb_build_object('id', v.id, 'sku', v.sku, 'color', v.color,
                                           'size', v.size, 'stock', v.stock, 'price', v.price))

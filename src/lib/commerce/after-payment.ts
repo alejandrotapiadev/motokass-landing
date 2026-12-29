@@ -1,6 +1,6 @@
 /**
- * Lo que pasa cuando un pedido se paga o se devuelve: factura, emails y
- * medición. Lo llaman el webhook de Stripe y la conciliación diaria, y se
+ * Lo que pasa cuando un pedido se paga o se devuelve: cita de montaje,
+ * factura, emails y medición. Lo llaman el webhook de Stripe y la conciliación diaria, y se
  * puede repetir sin duplicar nada.
  */
 import { contractPdf } from "../pdf/contract-pdf";
@@ -8,7 +8,7 @@ import { invoicePdf } from "../pdf/invoice-pdf";
 import type { AftersalesRepo, Invoice } from "./aftersales-repo";
 import { issueOrderInvoice } from "./invoices";
 import { sendOrderEmails, type EmailAttachment, type OrderEmailDeps } from "./order-emails";
-import type { OrderRecord } from "./orders-repo";
+import { isMissingInDb, type OrderRecord } from "./orders-repo";
 import { STORE_CONFIG, type StoreConfig } from "./store-config";
 
 export interface AfterPaymentDeps extends Omit<OrderEmailDeps, "attachments"> {
@@ -34,6 +34,7 @@ export async function afterPayment(orderId: string, deps: AfterPaymentDeps): Pro
       ...(invoice ? [{ filename: `factura-${invoice.number}.pdf`, content: await invoicePdf(invoice, order.orderNumber) }] : []),
     ];
   };
+  await deps.repo.bookFitting(orderId).catch((e: Error) => isMissingInDb(e) || warn("montaje sin cita", orderId)(e));
   await sendOrderEmails(orderId, { ...deps, attachments });
 
   if (deps.measure) {

@@ -3,7 +3,8 @@
  * Normaliza los JSON de fabricante a MotorcycleProduct. Sustituye a los
  * mapeos duplicados que había en catalogo.astro, comparar.astro y [slug].astro.
  *
- * Si el catálogo se migra a Supabase, solo cambia este archivo.
+ * Las unidades en la tienda y los precios que pone el panel se añaden encima
+ * con refreshMotorcycles() (motorcycle-listings.ts, solo servidor).
  */
 import RiejuCatalogo from "../../resources/RiejuCatalogo.json";
 import ShercoCatalogo from "../../resources/ShercoCatalogo.json";
@@ -86,6 +87,7 @@ function normalize(marca: string, m: RawModel): MotorcycleProduct {
     segments: getSegments(m),
     year: m.año ?? null,
     isNew: m.nuevo ?? false,
+    inStore: 0,
     specs: m.specs ?? {},
     manufacturerUrl: m.url_ficha ?? null,
   };
@@ -127,7 +129,7 @@ export function getMotorcyclesBySegment(segment: MotoSegment): MotorcycleProduct
  */
 export function getFeaturedMotorcycles(limit = 4): MotorcycleProduct[] {
   const score = (m: MotorcycleProduct) =>
-    (m.availability === "in_stock" ? 4 : 0) + (m.isNew ? 2 : 0) + (m.price != null ? 1 : 0);
+    (m.inStore > 0 ? 8 : 0) + (m.availability === "in_stock" ? 4 : 0) + (m.isNew ? 2 : 0) + (m.price != null ? 1 : 0);
   const byBrand = (brand: string) =>
     ALL.filter((m) => m.brand === brand).sort((a, b) => score(b) - score(a));
   return interleave(byBrand(rieju.marca), byBrand(sherco.marca)).slice(0, limit);

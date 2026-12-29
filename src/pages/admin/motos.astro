@@ -1,0 +1,156 @@
+---
+/** Motos: cuántas hay en la tienda, su precio y las reservas con señal. */
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import Icon from "../../components/ui/Icon.astro";
+import { moneyInput, parseMoney, plural, shortDay, whatsappPhone, when } from "../../lib/admin/format";
+import { isUuid, openPanel, orNull, runAction } from "../../lib/admin/panel";
+import { catalogPrice, refreshMotorcycles, type MotorcycleListing } from "../../lib/catalog/motorcycle-listings";
+import { getAllMotorcycles } from "../../lib/catalog/motorcycles";
+import { formatPriceRound } from "../../lib/catalog/types";
+import { madridClock } from "../../lib/commerce/delivery";
+import { refundReservation, type Reservation } from "../../lib/commerce/moto-reservations";
+import { getReservationDeps, getSiteUrl } from "../../lib/commerce/server";
+import { STORE_CONFIG } from "../../lib/commerce/store-config";
+import { optionalRpc } from "../../lib/db";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+const readListings = async () => new Map(((await optionalRpc<MotorcycleListing[]>("list_motorcycle_listings")) ?? []).map((l) => [l.slug, l]));
+
+if (Astro.request.method === "POST") {
+  return runAction(Astro, async (form) => {
+    const deps = await getReservationDeps(getSiteUrl(Astro.request));
+    const id = form.get("id")?.toString(), action = form.get("accion")?.toString();
+    if (action === "devolver" && isUuid(id)) {
+      const result = await refundReservation(id, deps);
+      await refreshMotorcycles(true);
+      return result;
+    }
+    if (action === "vendida" && isUuid(id)) {
+      const done = await deps.rpc("admin_complete_reservation", { p_id: id });
+      await refreshMotorcycles(true);
+      return done ? { ok: true, text: "Moto entregada. Hemos restado una unidad de la tienda." } : { ok: false, text: "Esa reserva ya estaba cerrada." };
+    }
+
+    // Listado: solo se guarda lo que ha cambiado
+    const before = await readListings();
+    let saved = 0;
+    const wrong: string[] = [];
+    for (const m of getAllMotorcycles()) {
+      if (!form.has(`u:${m.slug}`)) continue;
+      const units = Number(form.get(`u:${m.slug}`) || 0), text = form.get(`p:${m.slug}`)?.toString().trim() ?? "";
+      const price = text ? parseMoney(text) : null;
+      const now = before.get(m.slug);
+      if (!Number.isInteger(units) || units < 0 || units > 50 || (text && !price)) { wrong.push(m.name); continue; }
+      if (units === (now?.in_store ?? 0) && price === (now?.price == null ? null : Number(now.price))) continue;
+      await deps.rpc("admin_save_motorcycle", { p_slug: m.slug, p_in_store: units, p_price: price });
+      saved++;
+    }
+    await refreshMotorcycles(true);
+    if (wrong.length) return { ok: false, text: `Revisa ${wrong.join(", ")}: el precio se escribe así, 9.149,00. ${saved ? `El resto está guardado.` : ""}` };
+    return { ok: true, text: saved ? `Guardado: ${plural(saved, "moto", "motos")}. La web lo enseña en un minuto.` : "No había nada que guardar." };
+  });
+}
+
+const reservationsTab = Astro.url.searchParams.get("ver") === "reservas";
+const q = (Astro.url.searchParams.get("q") ?? "").trim().toLowerCase().slice(0, 60);
+const [listings, reservations] = await Promise.all([readListings(), orNull(async () => (await optionalRpc<Reservation[]>("admin_list_reservations", { p_limit: 100 })) ?? [])]);
+const motos = getAllMotorcycles().filter((m) => q.split(/\s+/).every((w) => m.name.toLowerCase().includes(w)));
+const brands = [...new Set(motos.map((m) => m.brand))].sort();
+const active = (reservations ?? []).filter((r) => r.status === "paid");
+const today = madridClock().day;
+const { enabled, deposit, holdDays } = STORE_CONFIG.motorcycleReservation;
+const PILL: Record<string, [string, string]> = { paid: ["v", "Apartada"], completed: ["g", "Entregada"], refunded: ["g", "Señal devuelta"] };
+---
+
+<AdminLayout title="Motos" on="motos" panel={panel}>
+  <header class="ad-head"><h1>Motos</h1>
+    {!reservationsTab && <form class="ad-search" role="search"><Icon name="search" size={17} /><input name="q" value={q} aria-label="Buscar moto" placeholder="Buscar modelo" /></form>}
+  </header>
+
+  <section class="card ad-list">
+    <nav class="ad-tabs" aria-label="Motos">
+      <a href="/admin/motos" aria-current={reservationsTab ? undefined : "page"}>En la tienda</a>
+      <a href="/admin/motos?ver=reservas" aria-current={reservationsTab ? "page" : undefined}>Reservas {active.length || ""}</a>
+    </nav>
+
+    {reservationsTab ? (
+      reservations?.length ? (
+        <ul class="rs">
+          {reservations.map((r) => {
+            const wa = whatsappPhone(r.customer_phone);
+            const late = r.status === "paid" && r.hold_until! < today;
+            return (
+              <li>
+                <div>
+                  <b>{r.motorcycle}</b> <span class={`pill pill--${late ? "r" : PILL[r.status][0]}`}>{late ? "Plazo terminado" : PILL[r.status][1]}</span>
+                  <p>{r.customer_name} · {r.number} · señal de {formatPriceRound(r.deposit)} pagada {when(r.paid_at)}{r.status === "paid" && ` · hasta el ${shortDay(r.hold_until!)}`}</p>
+                  {r.attention && <p class="is-warn">{r.attention}</p>}
+                  <p class="contact"><a class="link" href={`tel:${r.customer_phone}`}>{r.customer_phone}</a>{wa && <a class="link" href={`https://wa.me/${wa}`} target="_blank" rel="noopener"><Icon name="whatsapp" size={14} /> WhatsApp</a>}<a class="link" href={`mailto:${r.customer_email}?subject=${encodeURIComponent(`Tu reserva ${r.number}`)}`}>{r.customer_email}</a></p>
+                </div>
+                {r.status === "paid" && (
+                  <form method="POST">
+                    <input type="hidden" name="id" value={r.id} />
+                    <button class="btn btn--sm btn--dark" name="accion" value="vendida" data-confirm={`¿${r.customer_name} ya se ha llevado la moto? Se resta una unidad de la tienda.`}>Entregada</button>
+                    <button class="btn btn--sm btn--outline" name="accion" value="devolver" data-confirm={`¿Devolver ${formatPriceRound(r.deposit)} a ${r.customer_name}? La moto queda libre.`}>Devolver la señal</button>
+                  </form>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p class="ad-empty"><b>Todavía no hay reservas</b>{enabled ? "Te llega un email con cada una." : `La reserva online está apagada. Cuando decidas la señal (ahora ${formatPriceRound(deposit)}) y los días (${holdDays}), se activa en store-config.ts.`}</p>
+    ) : motos.length ? (
+      <form method="POST" class="mo">
+        {brands.map((b) => (
+          <>
+            <h2>{b} <small>{plural(motos.filter((m) => m.brand === b).length, "modelo", "modelos")}</small></h2>
+            {motos.filter((m) => m.brand === b).map((m) => {
+              const l = listings.get(m.slug), base = catalogPrice(m.slug);
+              const held = l ? l.in_store - l.free : 0;
+              return (
+                <div class:list={["mo__row", { "is-on": !!l?.in_store }]}>
+                  <img src={m.images[0]} alt="" width="72" height="48" loading="lazy" />
+                  <div><a class="mo__name" href={m.url} target="_blank">{m.name.slice(b.length + 1)}</a>{held > 0 && <small class="is-warn">{plural(held, "apartada", "apartadas")}</small>}</div>
+                  <label><span>En la tienda</span><input class="input" type="number" name={`u:${m.slug}`} value={l?.in_store ?? 0} min="0" max="50" inputmode="numeric" /></label>
+                  <label><span>Precio con IVA</span><input class="input" name={`p:${m.slug}`} value={moneyInput(l?.price == null ? null : Number(l.price))} placeholder={base != null ? moneyInput(base) : "Sin precio"} inputmode="decimal" /></label>
+                </div>
+              );
+            })}
+          </>
+        ))}
+        <div class="mo__save"><button class="btn btn--accent">Guardar cambios</button></div>
+      </form>
+    ) : <p class="ad-empty"><b>Ningún modelo se llama así</b><a class="link" href="/admin/motos">Ver todos</a></p>}
+  </section>
+  {!reservationsTab && <p class="ad-hint">Pon cuántas tienes para ver en Ávila: la ficha dice «En la tienda». El precio en gris es el del fabricante; si escribes otro, sale el tuyo. Ninguna Sherco trae precio.</p>}
+</AdminLayout>
+
+<style>
+.mo h2 { margin: 0; padding: .7rem 1.2rem; background: var(--paper-2); border-bottom: 1px solid var(--line); font-size: .92rem; }
+.mo h2 small { font-weight: 500; color: var(--text-2); }
+.mo__row { display: grid; grid-template-columns: 72px minmax(0, 1fr) 96px 132px; gap: .4rem 1rem; align-items: center; padding: .55rem 1.2rem; border-bottom: 1px solid var(--line); }
+.mo__row img { width: 72px; height: 48px; object-fit: contain; }
+.mo__row.is-on { background: #F3FAF6; }
+.mo__name { font-weight: 600; }
+.mo__name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.mo__row small { display: block; font-size: .8rem; }
+.mo label { display: grid; gap: .15rem; font-size: .74rem; color: var(--text-2); }
+.mo .input { min-height: 40px; width: 100%; }
+.mo__save { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: .8rem 1.2rem; display: flex; justify-content: flex-end; }
+.rs { list-style: none; margin: 0; padding: 0; }
+.rs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .6rem 1rem; align-items: center; padding: .95rem 1.2rem; border-bottom: 1px solid var(--line); }
+.rs p { margin: .15rem 0 0; font-size: .92rem; }
+.rs form { display: flex; gap: .5rem; }
+.contact { display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
+.contact a { display: inline-flex; gap: .3rem; align-items: center; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .mo__row { grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr); }
+  .mo__row img { width: 56px; height: 38px; }
+  .mo__row > div { grid-column: 2 / -1; }
+  .mo__row label:first-of-type { grid-column: 2; }
+  .rs li { grid-template-columns: minmax(0, 1fr); }
+  .rs form .btn { flex: 1; }
+}
+</style>

@@ -1,0 +1,54 @@
+---
+/**
+ * Baja de los emails de publicidad. Abrir el enlace no da de baja a nadie (hay
+ * programas de correo que abren todos los enlaces): hace falta el botón, o el
+ * POST que mandan Gmail y Outlook con su propio botón «Anular suscripción». Por
+ * eso no se comprueba el origen; lo que protege es la firma del enlace.
+ */
+import StatusPage from "../components/StatusPage.astro";
+import { getRpc } from "../lib/db";
+import { readUnsubscribe, unsubscribe } from "../lib/unsubscribe";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+
+const email = readUnsubscribe(Astro.url.searchParams.get("t"));
+let state: "ask" | "done" | "failed" | "bad" = email ? "ask" : "bad";
+if (email && Astro.request.method === "POST") {
+  try {
+    const rpc = await getRpc();
+    if (!rpc) throw new Error("sin base de datos");
+    await unsubscribe(email, rpc);
+    state = "done";
+  } catch (e) {
+    console.error("[baja]", (e as Error).message);
+    state = "failed";
+    Astro.response.status = 502;
+  }
+}
+/** «ju***@gmail.com» */
+const masked = email?.replace(/^(.{1,2}).*(@.*)$/, "$1***$2");
+const contact = { label: "Escribirnos", href: "/contacto" };
+---
+
+{state === "ask" && (
+  <StatusPage title="¿Te damos de baja?" description="Baja de los emails de MOTOKASS." links={[]}>
+    Dejaremos de mandar a <b>{masked}</b> novedades, ofertas y recordatorios. Los emails de tus pedidos y de tus citas te seguirán llegando.
+    <form slot="after" method="POST"><button class="btn btn--dark">Darme de baja</button></form>
+  </StatusPage>
+)}
+{state === "done" && (
+  <StatusPage ok title="Hecho, estás de baja" description="Baja de los emails de MOTOKASS." links={[{ label: "Volver a la web", href: "/" }]}>
+    No volveremos a escribirte con publicidad a <b>{masked}</b>. Si algún día quieres volver, apúntate desde la página de ofertas.
+  </StatusPage>
+)}
+{state === "failed" && (
+  <StatusPage title="No hemos podido darte de baja" description="Baja de los emails de MOTOKASS." links={[contact]}>
+    Vuelve a abrir el enlace dentro de un rato o escríbenos y lo hacemos nosotros.
+  </StatusPage>
+)}
+{state === "bad" && (
+  <StatusPage title="El enlace no vale" description="Baja de los emails de MOTOKASS." links={[contact]}>
+    Ábrelo entero desde el último email que te mandamos. Si no funciona, escríbenos y te damos de baja nosotros.
+  </StatusPage>
+)}

@@ -65,6 +65,14 @@ export interface BillingDetails {
   country: string;
 }
 
+/** «Te lo montamos»: cita de taller pedida al comprar el recambio (migración 20261230). */
+export interface Fitting {
+  /** AAAA-MM-DD */
+  day: string;
+  hour: string;
+  vehicle: string;
+}
+
 export type PackageType = "sobre" | "caja-m" | "caja-l" | "otra";
 
 export interface OrderItemRecord {
@@ -123,6 +131,7 @@ export interface OrderRecord {
   /** Ventana de entrega prometida al comprar (YYYY-MM-DD). */
   promisedFrom: string | null;
   promisedTo: string | null;
+  fitting: Fitting | null;
   termsVersion: string | null;
   analyticsClientId: string | null;
   checkedAt: string | null;
@@ -167,6 +176,7 @@ export interface NewOrderInput {
   billing?: BillingDetails | null;
   promisedFrom?: string | null;
   promisedTo?: string | null;
+  fitting?: Fitting | null;
   termsVersion?: string | null;
   analyticsClientId?: string | null;
 }
@@ -282,6 +292,7 @@ export function mapOrder(o: Json): OrderRecord {
     billing: mapBilling(o.billing_address),
     promisedFrom: o.promised_from ?? null,
     promisedTo: o.promised_to ?? null,
+    fitting: o.fitting?.day && o.fitting.hour ? { day: o.fitting.day, hour: o.fitting.hour, vehicle: o.fitting.vehicle ?? "" } : null,
     termsVersion: o.terms_version ?? null,
     analyticsClientId: o.analytics_client_id ?? null,
     checkedAt: o.checked_at ?? null,
@@ -328,6 +339,7 @@ export function createOrdersRepo(rpc: RpcCaller) {
         id: p.id,
         name: p.name,
         brand: p.brand,
+        category: p.category ?? null,
         sku: p.sku ?? null,
         price: p.price,
         stock: Number(p.stock ?? 0),
@@ -365,6 +377,7 @@ export function createOrdersRepo(rpc: RpcCaller) {
           billing_address: toDbBilling(order.billing),
           promised_from: order.promisedFrom ?? null,
           promised_to: order.promisedTo ?? null,
+          fitting: order.fitting ?? null,
           terms_version: order.termsVersion ?? null,
           analytics_client_id: order.analyticsClientId ?? null,
         },
@@ -439,6 +452,11 @@ export function createOrdersRepo(rpc: RpcCaller) {
 
     async completeStripeEvent(id: string, error: string | null = null): Promise<void> {
       await rpc("complete_stripe_event", { p_id: id, p_error: error });
+    },
+
+    /** Lleva el montaje de un pedido pagado a la agenda del taller, una sola vez. */
+    async bookFitting(orderId: string): Promise<boolean> {
+      return Boolean(await rpc("book_order_fitting", { p_order_id: orderId }));
     },
 
     async getOrder(orderId: string): Promise<OrderRecord | null> {

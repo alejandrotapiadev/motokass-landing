@@ -2,6 +2,7 @@
  * Construye el índice de búsqueda global en servidor (motos + equipamiento + blog).
  */
 import { getCollection } from "astro:content";
+import { refreshMotorcycles } from "./motorcycle-listings";
 import { getAllMotorcycles } from "./motorcycles";
 import { getAllProducts } from "./equipment";
 import { EQUIPMENT_CATEGORIES } from "./equipment-categories";
@@ -40,7 +41,7 @@ async function getBlogDocs(): Promise<SearchDoc[]> {
 export async function getSearchDocs(): Promise<SearchDoc[]> {
   if (cached && Date.now() - cached.at < TTL_MS) return cached.docs;
   const catName = new Map(EQUIPMENT_CATEGORIES.map((c) => [c.slug, c.name]));
-  const [{ products }, blog] = await Promise.all([getAllProducts(), getBlogDocs()]);
+  const [{ products }, blog] = await Promise.all([getAllProducts(), getBlogDocs(), refreshMotorcycles()]);
   const docs = [
     ...getAllMotorcycles().map(motorcycleToDoc),
     ...products.map((p) => equipmentToDoc(p, catName.get(p.category))),

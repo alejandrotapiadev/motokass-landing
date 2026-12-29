@@ -9,6 +9,8 @@ export const EMPTY_FORM = {
   invoice: false, taxId: "", company: "",
   /** La dirección fiscal es la misma que la de entrega. */
   sameAddress: true, billPostalCode: "", billCity: "", billLine1: "",
+  /** «Montádmelo en el taller»: solo con recogida en la tienda. */
+  fit: false, fitVehicle: "", fitDay: "", fitHour: "",
   acceptTerms: false,
 };
 export type CheckoutForm = typeof EMPTY_FORM;
@@ -52,7 +54,7 @@ export const toItems = (lines: CartLine[]) =>
   lines.map((l) => ({ productId: l.productId, sku: l.sku, color: l.color, size: l.size, quantity: l.quantity }));
 
 /** Cuerpo de POST /api/checkout. Sin precios: los pone el servidor. */
-export function buildRequest(f: CheckoutForm, o: { delivery: DeliveryMethod; items: ReturnType<typeof toItems>; idempotencyKey: string; gaClientId: string | null }) {
+export function buildRequest(f: CheckoutForm, o: { delivery: DeliveryMethod; items: ReturnType<typeof toItems>; idempotencyKey: string; gaClientId: string | null; canFit?: boolean }) {
   const address = { line1: f.line1, city: f.city, postalCode: f.postalCode, province: provinceOf(f.postalCode) ?? "", country: "ES" };
   const same = f.sameAddress && o.delivery === "shipping";
   return {
@@ -67,6 +69,7 @@ export function buildRequest(f: CheckoutForm, o: { delivery: DeliveryMethod; ite
           ...(same ? address : { line1: f.billLine1, city: f.billCity, postalCode: f.billPostalCode, province: provinceOf(f.billPostalCode) ?? "", country: "ES" }),
         }
       : null,
+    fitting: o.canFit && f.fit && o.delivery === "pickup" ? { vehicle: f.fitVehicle, day: f.fitDay, hour: f.fitHour } : null,
     notes: f.notes,
     acceptTerms: f.acceptTerms,
     gaClientId: o.gaClientId,

@@ -9,6 +9,8 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { CheckoutRequest, CheckoutItemInput } from "./checkout-schema";
+import { hoursFor } from "../agenda";
+import { SPARES_CATEGORY } from "../catalog/equipment-categories";
 import { pickupPromise, shippingPromise } from "./delivery";
 import { DbError, type OrderRecord, type OrdersRepo } from "./orders-repo";
 import {
@@ -47,6 +49,7 @@ export const MESSAGES = {
   country: "Por ahora no enviamos a este país.",
   zone: "Por ahora solo enviamos a la Península. Puedes elegir recogida en tienda o escribirnos por WhatsApp.",
   delivery: "Elige un método de entrega disponible.",
+  fitting: "Ese día u hora ya no se puede. Elige otro para el montaje.",
   billing: "Este pedido necesita factura con tus datos: indica tu NIF y tu dirección fiscal.",
 } as const;
 
@@ -94,8 +97,11 @@ export interface Quote {
   total: number;
   /** Días laborables del artículo que más tarda en llegar de la marca (0 = todo en tienda). */
   leadDays: number;
+  /** Lleva recambio: se puede montar en el taller si lo recoge en la tienda. */
+  canFit: boolean;
 }
 
+const hasSpares = (lines: { category: string | null }[]) => lines.some((l) => l.category === SPARES_CATEGORY);
 const leadDaysOf = (lines: { leadDays: number }[]) => Math.max(0, ...lines.map((l) => l.leadDays));
 
 export async function quoteCheckout(
@@ -126,6 +132,7 @@ export async function quoteCheckout(
     taxAmount: totals.taxCents == null ? null : fromCents(totals.taxCents),
     total: fromCents(totals.totalCents),
     leadDays: leadDaysOf(lines),
+    canFit: deps.config.pickupInStore && hasSpares(lines),
   };
 }
 
@@ -200,6 +207,13 @@ export async function startCheckout(
   }
 
   const now = deps.now?.() ?? Date.now();
+  if (req.fitting) {
+    const { day, hour } = req.fitting;
+    const ready = pickupPromise(new Date(now), config, leadDaysOf(lines));
+    if (req.deliveryMethod !== "pickup" || !hasSpares(lines) || !ready || day < ready || !hoursFor(day, new Date(now)).includes(hour)) {
+      return fail(409, MESSAGES.fitting, { fields: { "fitting.day": MESSAGES.fitting } });
+    }
+  }
   const token = randomBytes(32).toString("hex");
   const currency = config.currency.toLowerCase();
 
@@ -222,6 +236,7 @@ export async function startCheckout(
         pricesIncludeTax: config.tax.pricesIncludeTax,
         reservationMinutes: config.checkoutReservationMinutes,
         billing: req.billing ?? null,
+        fitting: req.fitting ?? null,
         ...promisedDays(req.deliveryMethod, new Date(now), leadDaysOf(lines), config),
         termsVersion: config.termsVersion,
         analyticsClientId: req.gaClientId ?? null,
@@ -297,6 +312,7 @@ export interface PublicOrder {
   shippingAddress: OrderRecord["shippingAddress"];
   promisedFrom: string | null;
   promisedTo: string | null;
+  fitting: OrderRecord["fitting"];
   items: { name: string; brand: string; variantName: string | null; quantity: number; unitPrice: number; subtotal: number; imageUrl: string | null }[];
   subtotal: number;
   shippingAmount: number;
@@ -327,6 +343,7 @@ export function toPublicOrder(o: OrderRecord): PublicOrder {
     shippingAddress: o.shippingAddress,
     promisedFrom: o.promisedFrom,
     promisedTo: o.promisedTo,
+    fitting: o.fitting,
     items: o.items.map((i) => ({
       name: i.name,
       brand: i.brand,

@@ -17,7 +17,7 @@ export function makeOrder(over: Partial<OrderRecord> = {}): OrderRecord {
     pricesIncludeTax: true, total: 104.95, amountRefunded: 0, stripeCheckoutSessionId: "cs", stripePaymentIntentId: "pi", stockReserved: true,
     reservedUntil: null, requiresAttention: false, attentionReason: null, paidAt: "2027-01-11T09:00:00Z", createdAt: "2027-01-11T08:58:00Z",
     carrier: null, trackingNumber: null, trackingUrl: null, shippedAt: null, deliveredAt: null,
-    billing: null, promisedFrom: null, promisedTo: null, termsVersion: null, analyticsClientId: null, checkedAt: null, packedAt: null,
+    billing: null, promisedFrom: null, promisedTo: null, fitting: null, termsVersion: null, analyticsClientId: null, checkedAt: null, packedAt: null,
     packageType: null, internalNote: null, openReturn: null,
     items: [makeItem()],
     ...over,

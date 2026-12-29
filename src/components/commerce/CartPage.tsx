@@ -3,8 +3,9 @@ import Icon from "../ui/Icon";
 import FreeBar from "./FreeBar";
 import DeliveryEstimate from "./DeliveryEstimate";
 import ProductGrid from "./ProductGrid";
+import SaveCart from "./SaveCart";
 import { useCart } from "../../lib/commerce/useCart";
-import { cart, type CartLine } from "../../lib/commerce/cart";
+import { cart, lineIdFor, type CartLine, type NewLine } from "../../lib/commerce/cart";
 import { includedTax, leadDaysOf, syncCart, type CartSync } from "../../lib/commerce/cart-sync";
 import { removeFromCart } from "../../lib/commerce/actions";
 import { getCheckoutOptions, type CheckoutProvider } from "../../lib/commerce/checkout";
@@ -20,11 +21,13 @@ interface Props {
   /** Pago online listo (lo calcula el servidor: configuración + claves). */
   onlineReady: boolean;
   now: number;
+  /** Líneas del carrito guardado que se abre desde el email. */
+  saved?: NewLine[];
 }
 
 const NO_SYNC: Pick<CartSync, "problems" | "notes"> = { problems: {}, notes: {} };
 
-export default function CartPage({ whatsappNumber, onlineReady, now }: Props) {
+export default function CartPage({ whatsappNumber, onlineReady, now, saved = [] }: Props) {
   const { state, totals } = useCart();
   const [hydrated, setHydrated] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -37,7 +40,13 @@ export default function CartPage({ whatsappNumber, onlineReady, now }: Props) {
   const { primary, alternative } = getCheckoutOptions({ whatsappNumber, onlineReady });
   const { lines } = state;
 
-  useEffect(() => setHydrated(true), []);
+  useEffect(() => {
+    // Se añade lo que falte: abrir el enlace dos veces no duplica nada
+    const have = new Set(cart.getState().lines.map((l) => l.lineId));
+    saved.filter((l) => !have.has(lineIdFor(l.productId, l.color, l.size))).forEach((l) => cart.add(l));
+    if (window.location.search.includes("g=")) window.history.replaceState(null, "", window.location.pathname);
+    setHydrated(true);
+  }, []);
 
   // Precio, stock y tallas al día al entrar y al cambiar los productos
   const ids = useMemo(() => [...new Set(lines.map((l) => l.productId))].join(","), [lines]);
@@ -122,6 +131,7 @@ export default function CartPage({ whatsappNumber, onlineReady, now }: Props) {
             {lines.map((l) => <Line key={l.lineId} line={l} product={products.find((p) => p.id === l.productId)} problem={sync.problems[l.lineId]} note={sync.notes[l.lineId]} onRemove={() => remove(l)} />)}
           </ul>
           <DeliveryEstimate leadDays={leadDaysOf(lines)} now={now} />
+          <SaveCart lines={lines} />
         </section>
 
         <aside className="card card--soft cart__aside" aria-label="Resumen del pedido">

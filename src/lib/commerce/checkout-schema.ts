@@ -6,6 +6,7 @@
  * calculan siempre en servidor: por eso no aparecen aquí.
  */
 import { z } from "astro/zod";
+import { APPOINTMENT_HOURS } from "../agenda";
 import { STORE_CONFIG } from "./store-config";
 import { cleanTaxId, isValidTaxId } from "./tax-id";
 
@@ -80,6 +81,13 @@ export const billingSchema = z.object({
   country: z.literal("ES"),
 });
 
+/** «Montádmelo en el taller». El servidor comprueba que ese día haya hueco y que el pedido esté listo. */
+export const fittingSchema = z.object({
+  vehicle: trimmed(3, 120, "Dinos qué moto es: marca, modelo y año."),
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige un día."),
+  hour: z.string().refine((h) => APPOINTMENT_HOURS.includes(h), "Elige una hora."),
+});
+
 export const checkoutRequestSchema = z
   .object({
     idempotencyKey: z.string().regex(/^[A-Za-z0-9-]{16,64}$/),
@@ -88,6 +96,7 @@ export const checkoutRequestSchema = z
     deliveryMethod: z.enum(["shipping", "pickup"], { errorMap: () => ({ message: "Elige un método de entrega." }) }),
     address: addressSchema.nullable().optional(),
     billing: billingSchema.nullable().optional(),
+    fitting: fittingSchema.nullable().optional(),
     notes: optionalText(500),
     acceptTerms: z.boolean(),
     /** Identificador de Google Analytics, solo si el cliente aceptó medir. */

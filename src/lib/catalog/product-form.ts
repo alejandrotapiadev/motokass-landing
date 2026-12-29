@@ -76,6 +76,8 @@ export interface ProductForm {
   sizeGuideId: string;
   complementIds: string[];
   compatibleModels: string[];
+  compatibleFrom: string;
+  compatibleTo: string;
   manualRank: string;
   supplierLeadDays: string;
   featured: boolean;
@@ -107,7 +109,7 @@ export function emptyForm(over: Partial<ProductForm> = {}): ProductForm {
     price: "", compareAt: "", priorConfirmed: false, referencePrice: null, description: "", features: "", materials: "", technology: "", images: [], colors: [], variants: [],
     single: { ean: "", inStore: "0", reserved: 0, before: 0, low: "1" },
     homologation: "", manufacturerName: "", manufacturerAddress: "", manufacturerContact: "", outsideEu: false, euResponsible: "", warnings: "", manualUrl: "", conformityUrl: "",
-    weightKg: "", length: "", width: "", height: "", sizeGuideId: "", complementIds: [], compatibleModels: [], manualRank: "", supplierLeadDays: "",
+    weightKg: "", length: "", width: "", height: "", sizeGuideId: "", complementIds: [], compatibleModels: [], compatibleFrom: "", compatibleTo: "", manualRank: "", supplierLeadDays: "",
     featured: false, badges: [], tags: [], cost: "", supplier: "", supplierRef: "", shelf: "", notes: "", ...over,
   };
 }
@@ -145,7 +147,7 @@ export function toForm(p: Json): ProductForm {
     homologation: str(p.homologation), manufacturerName: str(p.manufacturer_name), manufacturerAddress: str(p.manufacturer_address), manufacturerContact: str(p.manufacturer_contact),
     outsideEu: Boolean(p.eu_responsible), euResponsible: str(p.eu_responsible), warnings: str(p.safety_warnings), manualUrl: str(p.manual_url), conformityUrl: str(p.conformity_url),
     weightKg: p.weight_grams == null ? "" : decimal(p.weight_grams / 1000), length: decimal(p.package_length_cm), width: decimal(p.package_width_cm), height: decimal(p.package_height_cm),
-    sizeGuideId: str(p.size_guide_id), complementIds: p.complement_ids ?? [], compatibleModels: p.compatible_models ?? [], manualRank: str(p.manual_rank), supplierLeadDays: str(p.supplier_lead_days),
+    sizeGuideId: str(p.size_guide_id), complementIds: p.complement_ids ?? [], compatibleModels: p.compatible_models ?? [], compatibleFrom: str(p.compatible_from), compatibleTo: str(p.compatible_to), manualRank: str(p.manual_rank), supplierLeadDays: str(p.supplier_lead_days),
     featured: Boolean(p.featured), badges: p.badges ?? [], tags: p.tags ?? [],
     cost: x.cost == null ? "" : moneyInput(Number(x.cost)), supplier: str(x.supplier), supplierRef: str(x.supplier_ref), shelf: str(x.shelf), notes: str(x.notes),
   };
@@ -185,6 +187,9 @@ export function validate(f: ProductForm): FieldErrors {
   }
   for (const key of ["weightKg", "length", "width", "height"] as const) check(key, Boolean(f[key].trim()) && !parseNumber(f[key]), "Solo números, por ejemplo 1,4.");
   check("manualRank", Boolean(f.manualRank.trim()) && !integer(f.manualRank), "Un número: 1 sale el primero.");
+  const year = (t: string) => (/^20\d\d$/.test(t.trim()) ? Number(t.trim()) : null);
+  for (const key of ["compatibleFrom", "compatibleTo"] as const) check(key, Boolean(f[key].trim()) && !year(f[key]), "Cuatro cifras, por ejemplo 2021.");
+  check("compatibleTo", (year(f.compatibleTo) ?? 9999) < (year(f.compatibleFrom) ?? 0), "Tiene que ser igual o posterior al primero.");
   const days = integer(f.supplierLeadDays);
   check("supplierLeadDays", Boolean(f.supplierLeadDays.trim()) && (!days || days > 90), "Entre 1 y 90 días.");
   check("cost", Boolean(f.cost.trim()) && parseMoney(f.cost) == null, "Escríbelo así: 120,50");
@@ -293,7 +298,7 @@ export function toPayload(f: ProductForm, slug: string, active: boolean, skuBase
     homologation: f.homologation, manufacturer_name: f.manufacturerName, manufacturer_address: f.manufacturerAddress, manufacturer_contact: f.manufacturerContact,
     eu_responsible: f.outsideEu ? f.euResponsible : "", safety_warnings: f.warnings, manual_url: f.manualUrl, conformity_url: f.conformityUrl,
     weight_grams: weight && Math.round(weight * 1000), package_length_cm: parseNumber(f.length), package_width_cm: parseNumber(f.width), package_height_cm: parseNumber(f.height),
-    size_guide_id: f.sizeGuideId, complement_ids: f.complementIds, compatible_models: f.compatibleModels, manual_rank: integer(f.manualRank), supplier_lead_days: integer(f.supplierLeadDays),
+    size_guide_id: f.sizeGuideId, complement_ids: f.complementIds, compatible_models: f.compatibleModels, compatible_from: integer(f.compatibleFrom), compatible_to: integer(f.compatibleTo), manual_rank: integer(f.manualRank), supplier_lead_days: integer(f.supplierLeadDays),
     featured: f.featured, badges: f.badges, tags: f.tags, ean: f.variants.length ? "" : f.single.ean, ...count(f.variants.length ? { inStore: "0", reserved: 0, before: 0, low: f.single.low } : f.single),
     variants: f.variants.map((v) => ({ id: v.id, sku: v.sku.trim() || skuFor(skuBase, v), ean: v.ean.replace(/\s/g, ""), color: v.color.trim(), size: v.size.trim().toUpperCase(), price: parseMoney(v.price), ...count(v) })),
     private: { cost: parseMoney(f.cost), supplier: f.supplier, supplier_ref: f.supplierRef, shelf: f.shelf, notes: f.notes },

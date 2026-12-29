@@ -8,10 +8,16 @@ import { json } from "@/lib/http";
 /** Petición de cita: queda pendiente en el panel hasta que la tienda la confirma. */
 export const POST = formRoute({
   name: "cita", max: 5, windowMs: 10 * MINUTE, schema: appointmentSchema,
-  handle: async (data, request) => {
-    const saved = await import("@/lib/supabase")
-      .then(({ default: supabase }) => supabase.from("citas").insert([data]))
-      .then(({ error }) => { if (error) throw new Error(error.message); return true; })
+  handle: async ({ avisar, ...data }, request) => {
+    const save = async (row: object) => {
+      const { default: supabase } = await import("@/lib/supabase");
+      const { error } = await supabase.from("citas").insert([row]);
+      if (error) throw new Error(error.message);
+      return true;
+    };
+    const saved = await save({ ...data, ...(avisar && { avisar_revision: true }) })
+      // Sin la migración 20261230 no existe esa columna: la cita importa más que el aviso
+      .catch((e: Error) => (avisar ? save(data) : Promise.reject(e)))
       .catch((e: Error) => { console.error("[cita] sin guardar", e.message); return false; });
 
     const [store] = await Promise.allSettled([

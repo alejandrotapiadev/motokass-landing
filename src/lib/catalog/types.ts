@@ -54,6 +54,8 @@ export interface MotorcycleProduct extends BaseProduct {
   segments: MotoSegment[];
   year: number | null;
   isNew: boolean;
+  /** Unidades libres para ver en la tienda de Ávila (las marca el panel). */
+  inStore: number;
   specs: MotorcycleSpecs;
   manufacturerUrl: string | null;
 }
@@ -124,6 +126,9 @@ export interface EquipmentProduct extends BaseProduct {
   complementIds: string[];
   /** Modelos de moto compatibles (slug de /catalogo), solo recambios. */
   compatibleModels: string[];
+  /** Años de esas motos a los que les vale; null = sin límite. */
+  compatibleFrom: number | null;
+  compatibleTo: number | null;
   /** Orden manual en «Más vendidos» (1 = primero). */
   manualRank: number | null;
   /** Unidades vendidas en la web. */

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "../ui/Icon";
 import OrderSummary from "./OrderSummary";
 import type { PublicOrder } from "../../lib/commerce/checkout-service";
+import { whenText } from "../../lib/agenda";
 import { cart } from "../../lib/commerce/cart";
 import { clearDraft } from "../../lib/commerce/checkout-form";
 import { betweenDays, longDay, madridClock } from "../../lib/commerce/delivery";
@@ -157,10 +158,11 @@ function Thanks({ order, invoices }: { order: PublicOrder; invoices: boolean }) 
       ? ["clock", "Tu banco está confirmando el pago", `En cuanto lo confirme te escribimos a ${order.customerEmail}.`]
       : ["check", "Pago recibido", `Te hemos mandado la confirmación a ${order.customerEmail}.`],
     ["bag", "Lo preparamos", "Revisamos las tallas y lo dejamos listo en la tienda."],
-    ...(pickup
+    ...(order.fitting ? [["wrench", "Lo montamos en el taller", `Has pedido el ${whenText(order.fitting.day, order.fitting.hour)}. Te confirmamos la cita y el precio del montaje.`]] : []),
+    ...(pickup && !order.fitting
       ? [["mail", "Te avisamos por email", order.promisedFrom ? `Estará listo el ${longDay(order.promisedFrom)}.` : "En cuanto esté listo."], ["store", "Lo recoges en Ávila", `Trae el número de pedido y tu DNI. Te lo guardamos ${STORE_CONFIG.pickup.holdDays} días.`]]
-      : [["truck", "Sale de la tienda", "Te llega un email con el número de seguimiento."], ["pin", "En tu casa", order.promisedFrom && order.promisedTo ? `${cap(betweenDays(order.promisedFrom, order.promisedTo))}.` : "En el plazo que viste al comprar."]]),
-  ] as const;
+      : pickup ? [] : [["truck", "Sale de la tienda", "Te llega un email con el número de seguimiento."], ["pin", "En tu casa", order.promisedFrom && order.promisedTo ? `${cap(betweenDays(order.promisedFrom, order.promisedTo))}.` : "En el plazo que viste al comprar."]]),
+  ] as [string, string, string][];
 
   return (
     <div className="co co--done">

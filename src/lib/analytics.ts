@@ -16,6 +16,7 @@ export type AnalyticsEvent =
   | "stock_alert"
   | "add_to_cart"
   | "remove_from_cart"
+  | "save_cart"
   | "begin_checkout"
   | "checkout_started"
   | "payment_started"

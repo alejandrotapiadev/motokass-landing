@@ -100,3 +100,4 @@
   .pe-units td:last-child:not(:only-child) { grid-column: auto; margin: 0; }
 }
 .pe-maker { justify-self: start; text-align: left; font-size: .9rem; }
+.pe-years { margin-top: 1.1rem; max-width: 420px; }

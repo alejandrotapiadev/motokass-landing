@@ -1,8 +1,10 @@
 ---
 import Icon from "../ui/Icon.astro";
 import MotoCard from "../MotoCard.jsx";
+import { refreshMotorcycles } from "../../lib/catalog/motorcycle-listings";
 import { getFeaturedMotorcycles, toLegacyMoto } from "../../lib/catalog/motorcycles";
 
+await refreshMotorcycles();
 const motos = getFeaturedMotorcycles(4);
 ---
 

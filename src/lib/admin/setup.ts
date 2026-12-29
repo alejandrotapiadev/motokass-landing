@@ -27,9 +27,10 @@ const has = (...values: unknown[]) => values.every((v) => Boolean(v));
 const MIN_PRODUCTS = 30;
 
 export async function setupChecks(dashboard: Dashboard | null): Promise<CheckGroup[]> {
-  const [catalog, orders, guides] = await Promise.all([
+  const [catalog, orders, second, guides] = await Promise.all([
     optionalRpc("admin_list_products", { p_filter: "all", p_query: null, p_limit: 1, p_offset: 0 }),
     optionalRpc("admin_list_orders", { p_filter: "to_ship", p_limit: 1, p_offset: 0 }),
+    optionalRpc("list_motorcycle_listings"),
     getSizeGuides(),
   ]);
   const { legalTermsReviewed, onlinePaymentEnabled, invoices } = STORE_CONFIG;
@@ -43,6 +44,7 @@ export async function setupChecks(dashboard: Dashboard | null): Promise<CheckGro
         { ok: Boolean(orders), label: "Pedidos", todo: "Aplica en Supabase las migraciones 20260929_orders.sql y 20261210_venta_online.sql." },
         { ok: Boolean(catalog), label: "Catálogo 2027", todo: "Aplica la migración 20261228_catalogo_2027.sql." },
         { ok: Boolean(dashboard), label: "Posventa 2027", todo: "Aplica la migración 20261229_posventa_2027.sql, después de la del catálogo." },
+        { ok: Boolean(second), label: "Segunda etapa 2027", todo: "Aplica la migración 20261230_segunda_etapa.sql, la última." },
       ],
     },
     {

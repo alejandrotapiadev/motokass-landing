@@ -59,6 +59,8 @@ export interface EquipmentRow {
   size_guide_id?: string | null;
   complement_ids?: string[] | null;
   compatible_models?: string[] | null;
+  compatible_from?: number | null;
+  compatible_to?: number | null;
   manual_rank?: number | null;
   units_sold?: number | null;
   supplier_lead_days?: number | null;
@@ -158,6 +160,8 @@ export function rowToEquipment(row: EquipmentRow): EquipmentProduct {
     sizeGuideId: row.size_guide_id ?? null,
     complementIds: row.complement_ids ?? [],
     compatibleModels: row.compatible_models ?? [],
+    compatibleFrom: row.compatible_from ?? null,
+    compatibleTo: row.compatible_to ?? null,
     manualRank: row.manual_rank ?? null,
     unitsSold: row.units_sold ?? 0,
     supplierLeadDays: row.supplier_lead_days ?? null,

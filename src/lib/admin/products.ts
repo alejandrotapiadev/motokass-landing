@@ -22,7 +22,7 @@ export const productFormSchema: z.ZodType<ProductForm> = z.object({
   single: z.object(units),
   homologation: text(200), manufacturerName: text(160), manufacturerAddress: text(250), manufacturerContact: text(200), outsideEu: z.boolean(), euResponsible: text(400), warnings: text(1500),
   manualUrl: text(500), conformityUrl: text(500), weightKg: text(10), length: text(10), width: text(10), height: text(10),
-  sizeGuideId: z.union([z.literal(""), id]), complementIds: z.array(id).max(8), compatibleModels: z.array(text(120)).max(200), manualRank: text(6), supplierLeadDays: text(4),
+  sizeGuideId: z.union([z.literal(""), id]), complementIds: z.array(id).max(8), compatibleModels: z.array(text(120)).max(200), compatibleFrom: text(4), compatibleTo: text(4), manualRank: text(6), supplierLeadDays: text(4),
   featured: z.boolean(), badges: z.array(text(30)).max(5), tags: z.array(text(60)).max(30), cost: text(20), supplier: text(120), supplierRef: text(80), shelf: text(40), notes: text(1000),
 }) as unknown as z.ZodType<ProductForm>;
 

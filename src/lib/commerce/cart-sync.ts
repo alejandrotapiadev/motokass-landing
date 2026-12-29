@@ -5,9 +5,30 @@
  */
 import type { EquipmentProduct } from "../catalog/types";
 import { formatPrice } from "../catalog/types";
-import { findVariant } from "../catalog/equipment-mapper";
-import type { CartLine, CartState } from "./cart";
+import { findVariant, variantStock } from "../catalog/equipment-mapper";
+import type { CartLine, CartState, NewLine } from "./cart";
 import { STORE_CONFIG, type StoreConfig } from "./store-config";
+
+/** Línea del carrito para un producto, con su color y su talla. */
+export function lineFor(product: EquipmentProduct, { color, size, quantity = 1 }: { color: string | null; size: string | null; quantity?: number }): NewLine {
+  const variant = findVariant(product, color, size);
+  return {
+    productId: product.id,
+    sku: variant?.sku ?? product.sku,
+    slug: product.slug,
+    url: product.url,
+    name: product.name,
+    brand: product.brand,
+    image: product.colors.find((c) => c.name === color)?.images?.[0] ?? product.images[0] ?? null,
+    color,
+    size,
+    unitPrice: variant?.price ?? product.price ?? 0,
+    compareAtPrice: product.compareAtPrice,
+    quantity,
+    maxQuantity: product.variants.length ? variantStock(product, color, size) : product.stock || null,
+    leadDays: product.supplierLeadDays,
+  };
+}
 
 /** gone: ya no se vende. sold_out: se ha agotado esa talla. */
 export type LineProblem = "gone" | "sold_out";

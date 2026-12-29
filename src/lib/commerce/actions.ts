@@ -5,7 +5,7 @@
 import { cart, lineIdFor, type CartLine } from "./cart";
 import { track } from "../analytics";
 import type { EquipmentProduct } from "../catalog/types";
-import { findVariant, variantStock } from "../catalog/equipment-mapper";
+import { lineFor } from "./cart-sync";
 
 export interface CartAdded {
   lineId: string;
@@ -14,34 +14,16 @@ export interface CartAdded {
 
 export function addToCart(product: EquipmentProduct, opts: { color: string | null; size: string | null; quantity?: number }) {
   const { color, size, quantity = 1 } = opts;
-  const variant = findVariant(product, color, size);
-  const unitPrice = variant?.price ?? product.price ?? 0;
-  const colorImage = product.colors.find((c) => c.name === color)?.images?.[0];
-
-  cart.add({
-    productId: product.id,
-    sku: variant?.sku ?? product.sku,
-    slug: product.slug,
-    url: product.url,
-    name: product.name,
-    brand: product.brand,
-    image: colorImage ?? product.images[0] ?? null,
-    color,
-    size,
-    unitPrice,
-    compareAtPrice: product.compareAtPrice,
-    quantity,
-    maxQuantity: product.variants.length ? variantStock(product, color, size) : product.stock || null,
-    leadDays: product.supplierLeadDays,
-  });
+  const line = lineFor(product, opts);
+  cart.add(line);
 
   track("add_to_cart", {
-    item_id: variant?.sku ?? product.sku ?? product.id,
+    item_id: line.sku ?? product.id,
     item_name: product.name,
     item_brand: product.brand,
     item_category: product.category,
     item_variant: [color, size].filter(Boolean).join(" / ") || null,
-    price: unitPrice,
+    price: line.unitPrice,
     quantity,
     currency: "EUR",
   });

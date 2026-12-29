@@ -1,0 +1,43 @@
+---
+/** Estado de la reserva de una moto. Se abre con el enlace firmado del email o al volver de pagar la señal. */
+import StatusPage from "../components/StatusPage.astro";
+import { refreshMotorcycles } from "../lib/catalog/motorcycle-listings";
+import { formatPriceRound } from "../lib/catalog/types";
+import { longDay } from "../lib/commerce/delivery";
+import { cancelReservation, getReservation } from "../lib/commerce/moto-reservations";
+import { same } from "../lib/commerce/order-access";
+import { getReservationDeps, getSiteUrl, reservationKey } from "../lib/commerce/server";
+import { directionsUrl, SITE, whatsappUrl } from "../lib/site";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+
+const id = Astro.url.searchParams.get("r") ?? "", key = Astro.url.searchParams.get("k") ?? "";
+const deps = same(key, reservationKey(id)) ? await getReservationDeps(getSiteUrl(Astro.request)).catch(() => null) : null;
+const r = deps && (await getReservation(id, deps.rpc).catch(() => null));
+
+if (deps && r?.status === "pending" && Astro.url.searchParams.has("cancelar")) {
+  await cancelReservation(r, deps).catch((e: Error) => console.error("[reserva] cancelar", e.message));
+  await refreshMotorcycles(true);
+  return Astro.redirect(`/catalogo/${r.slug}?reserva=cancelada`, 303);
+}
+
+const help = { label: "Escribir por WhatsApp", href: whatsappUrl(`Hola, tengo una pregunta sobre mi reserva${r ? ` ${r.number}` : ""}: `) };
+const moto = r && { label: "Ver la moto", href: `/catalogo/${r.slug}` };
+const title = !r ? "El enlace no vale" : { pending: "Confirmando el pago", paid: "Tu moto está reservada", completed: "Moto entregada", cancelled: "Reserva sin pagar", refunded: "Señal devuelta" }[r.status];
+---
+
+<StatusPage
+  title={title}
+  description="Estado de tu reserva en MOTOKASS."
+  ok={r?.status === "paid" || r?.status === "completed"}
+  refresh={r?.status === "pending" ? 4 : undefined}
+  links={r?.status === "paid" ? [{ label: "Cómo llegar", href: directionsUrl }, help] : moto ? [moto, help] : [{ label: "Ver las motos", href: "/catalogo" }, help]}
+>
+  {!r && "Ábrelo desde el email que te mandamos al reservar. Si no lo encuentras, escríbenos."}
+  {r?.status === "pending" && "Tarda unos segundos. Esta página se actualiza sola: no la cierres."}
+  {r?.status === "paid" && <>Hemos recibido la señal de {formatPriceRound(r.deposit)}. La <b>{r.motorcycle}</b> está apartada a tu nombre hasta el <b>{longDay(r.hold_until!)}</b>. Te llamamos en un día laborable para quedar en {SITE.address.street}, {SITE.address.city}. Tu número de reserva es <b>{r.number}</b>.</>}
+  {r?.status === "completed" && `Gracias por confiar en nosotros. Cuando le toque la primera revisión, pide cita en el taller.`}
+  {r?.status === "cancelled" && "No se ha cobrado nada y la moto vuelve a estar libre. Puedes reservarla otra vez cuando quieras."}
+  {r?.status === "refunded" && `Hemos devuelto los ${formatPriceRound(r.deposit)} por el mismo medio con el que pagaste. Tu banco puede tardar unos días en reflejarlo.`}
+</StatusPage>

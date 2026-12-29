@@ -6,6 +6,7 @@
 import MainLayout from "../../layouts/MainLayout.astro";
 import Breadcrumbs from "../../components/ui/Breadcrumbs.astro";
 import Icon from "../../components/ui/Icon.astro";
+import { whenText } from "../../lib/agenda";
 import { photoSrc } from "../../lib/catalog/images";
 import { formatPrice } from "../../lib/catalog/types";
 import { moveTime, orderView } from "../../lib/commerce/customer-order";
@@ -124,6 +125,7 @@ const toneClass = view?.tone === "warn" ? "notice notice--warn" : "is-muted";
         {returns.map((r) => (
           <p class="notice notice--info mp__ret"><Icon name="return" size={20} /><span><b>{KIND_LABEL[r.kind]} {r.number}.</b> {returnStatusText(r)}</span></p>
         ))}
+        {o.fitting && !o.deliveredAt && <p class="notice notice--info mp__ret"><Icon name="wrench" size={20} /><span><b>Montaje en el taller.</b> {`Has pedido el ${whenText(o.fitting.day, o.fitting.hour)} para tu ${o.fitting.vehicle}. Te confirmamos la cita y el precio por email o por teléfono.`}</span></p>}
         {toReview && (
           <p class="notice mp__ret"><Icon name="star" size={20} /><span><b>¿Qué te ha parecido?</b> Tu opinión ayuda a otros a elegir. <a class="link" href="/mi-pedido/opinion">Dejar mi opinión</a></span></p>
         )}

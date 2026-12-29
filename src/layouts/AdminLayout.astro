@@ -11,7 +11,7 @@ import { hasDatabase, type Panel } from "../lib/admin/panel";
 interface Props {
   title: string;
   /** Sección marcada en el menú. */
-  on: "hoy" | "pedidos" | "productos" | "stock" | "devoluciones" | "citas" | "facturas" | "opiniones" | "ajustes";
+  on: "hoy" | "pedidos" | "productos" | "stock" | "devoluciones" | "motos" | "citas" | "facturas" | "opiniones" | "ajustes";
   panel: Panel;
 }
 
@@ -23,6 +23,7 @@ const NAV: { key: Props["on"]; label: string; icon: string; count?: number }[] =
   { key: "productos", label: "Productos", icon: "helmet" },
   { key: "stock", label: "Stock", icon: "barcode", count: d?.low_stock },
   { key: "devoluciones", label: "Devoluciones", icon: "return", count: d?.returns_open },
+  { key: "motos", label: "Motos", icon: "moto" },
   { key: "citas", label: "Citas de taller", icon: "calendar", count: appointments },
   { key: "facturas", label: "Facturas", icon: "doc" },
   { key: "opiniones", label: "Opiniones", icon: "star", count: d?.reviews_pending },

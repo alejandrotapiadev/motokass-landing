@@ -17,6 +17,7 @@ export const GET: APIRoute = async ({ request }) => {
     reservas: async () => (await getOrdersRepo()).releaseExpiredReservations(),
     masVendidos: () => rpc("refresh_units_sold", { p_days: 90 }),
     limpieza: () => rpc("purge_catalog_data", {}),
+    datosPersonales: () => rpc("purge_personal_data", {}),
   });
   return json(results, ok ? 200 : 500);
 };

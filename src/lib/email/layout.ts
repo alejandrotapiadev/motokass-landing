@@ -16,6 +16,8 @@ export interface EmailMessage {
   html: string;
   replyTo?: string;
   attachments?: EmailAttachment[];
+  /** Publicidad: enlace de baja, también para el botón que ponen Gmail y Outlook. */
+  unsubscribeUrl?: string;
 }
 
 export type EmailSender = (msg: EmailMessage) => Promise<void>;
@@ -57,16 +59,19 @@ export interface LayoutOptions {
   /** Enlaces del pie; si no se indican, los generales de la tienda. */
   returnsUrl?: string;
   withdrawUrl?: string;
+  /** Obligatorio en la publicidad (LSSI, art. 21). */
+  unsubscribeUrl?: string;
   /** Email interno: sin pie para clientes. */
   internal?: boolean;
 }
 
-export function layout({ preview, body, returnsUrl, withdrawUrl, internal }: LayoutOptions): string {
+export function layout({ preview, body, returnsUrl, withdrawUrl, unsubscribeUrl, internal }: LayoutOptions): string {
+  const links = [["Cambios y devoluciones", returnsUrl], ["Desistir del contrato aquí", withdrawUrl], ["Darme de baja de estos emails", unsubscribeUrl]].filter((l): l is [string, string] => Boolean(l[1]));
   const foot = internal
     ? "Aviso automático de la web."
     : `¿Dudas? Contesta a este email, llama al <a href="tel:${SITE.phone}" style="color:${MUTED};">${SITE.phoneDisplay}</a> o <a href="${esc(whatsappUrl("Hola, tengo una duda sobre mi pedido: "))}" style="color:${MUTED};">escríbenos por WhatsApp</a>.<br>
       ${SITE.name} · ${SITE.address.street} · ${SITE.address.postalCode} ${SITE.address.city}
-      ${returnsUrl || withdrawUrl ? `<br>${[returnsUrl && `<a href="${esc(returnsUrl)}" style="color:${MUTED};">Cambios y devoluciones</a>`, withdrawUrl && `<a href="${esc(withdrawUrl)}" style="color:${MUTED};">Desistir del contrato aquí</a>`].filter(Boolean).join(" · ")}` : ""}`;
+      ${links.length ? `<br>${links.map(([text, url]) => `<a href="${esc(url)}" style="color:${MUTED};">${text}</a>`).join(" · ")}` : ""}`;
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"></head>
 <body style="margin:0;padding:0;background:#E9E9E6;${BODY}">
 <div style="display:none;max-height:0;overflow:hidden;">${esc(preview)}</div>

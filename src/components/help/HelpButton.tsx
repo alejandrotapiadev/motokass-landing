@@ -60,7 +60,7 @@ export default function HelpButton({ whatsappNumber, phone, phoneDisplay, schedu
   if (!open) {
     return (
       <button type="button" className="mk-help" data-open-help aria-haspopup="dialog">
-        <Icon name="whatsapp" size={20} /> ¿Te ayudamos?
+        <Icon name="whatsapp" size={20} /> <span>¿Te ayudamos?</span>
       </button>
     );
   }

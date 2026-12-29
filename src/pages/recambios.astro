@@ -1,0 +1,216 @@
+---
+/** Recambio por modelo: el cliente elige su moto y ve solo lo que le vale. */
+import MainLayout from "../layouts/MainLayout.astro";
+import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import Icon from "../components/ui/Icon.astro";
+import SpareList, { SPARE_ICON } from "../components/commerce/SpareList";
+import { getSpares } from "../lib/catalog/equipment";
+import { getCategory, SPARES_CATEGORY } from "../lib/catalog/equipment-categories";
+import { byRelevance } from "../lib/catalog/equipment-filters";
+import { bikeLabel, fitsBike, FIRST_YEAR, sparesUrl, type Bike } from "../lib/catalog/my-bike";
+import { getAllMotorcycles, getMotorcycleBySlug } from "../lib/catalog/motorcycles";
+import { madridClock } from "../lib/commerce/delivery";
+import { isOnlineCheckoutReady } from "../lib/commerce/readiness";
+import { SITE, whatsappUrl } from "../lib/site";
+
+const params = Astro.url.searchParams;
+const category = getCategory(SPARES_CATEGORY)!;
+const thisYear = Number(madridClock().day.slice(0, 4));
+const motos = getAllMotorcycles().sort((a, b) => a.name.localeCompare(b.name, "es"));
+const brands = [...new Set(motos.map((m) => m.brand))].sort();
+const short = (m: { name: string; brand: string }) => m.name.replace(`${m.brand} `, "").replace(/\s+20\d\d$/, "");
+
+const chosen = getMotorcycleBySlug(params.get("moto") ?? "");
+const y = Number(params.get("ano"));
+const bike: Bike | null = chosen ? { slug: chosen.slug, name: chosen.name, year: y >= FIRST_YEAR && y <= thisYear + 1 ? y : null } : null;
+const type = category.types.find((t) => t.value === params.get("tipo"));
+
+const { products } = await getSpares();
+const suitable = products.filter((p) => !bike || fitsBike(p, bike)).sort(byRelevance);
+const list = suitable.filter((p) => !type || p.type === type.value);
+const names = Object.fromEntries(motos.map((m) => [m.slug, short(m)]));
+const label = bike && bikeLabel(bike);
+
+const TILES = [
+  { type: "kit", name: "Mantenimiento", text: "Filtros, bujías, aceites" },
+  { type: "frenos", name: "Frenos", text: "Pastillas, discos, latiguillos" },
+  { type: "transmision", name: "Transmisión", text: "Kit de arrastre, embrague" },
+  { type: "carroceria", name: "Plásticos y adhesivos", text: "Kits completos y piezas" },
+  { type: "ruedas", name: "Ruedas", text: "Neumáticos, mousse, cámaras" },
+  { type: "motor", name: "Motor", text: "Pistón, juntas, retenes" },
+].map((t) => {
+  const count = suitable.filter((p) => p.type === t.type).length;
+  const ask = whatsappUrl(`Hola, busco recambio de ${t.name.toLowerCase()} para mi ${label ?? "moto (marca, modelo y año): "}`);
+  return { ...t, count, icon: SPARE_ICON[t.type], href: count ? (bike ? sparesUrl(bike, t.type) : `/recambios?tipo=${t.type}`) + "#lista" : ask };
+});
+const chassis = whatsappUrl(`Hola, busco una pieza para mi ${label ?? "moto"}. Mi número de bastidor es: `);
+const all = bike ? sparesUrl(bike) : "/recambios";
+const title = type ? `${type.label}${label ? ` para tu ${label}` : ""}` : label ? "Lo que más se cambia en tu moto" : "Recambio a la venta";
+---
+
+<MainLayout title={category.seo.title} description={category.seo.description} noindex={products.some((p) => p.isMock)}>
+  <Fragment slot="head"><meta name="mk-help" content={`Hola MOTOKASS, busco un recambio${label ? ` para mi ${label}` : ""}: `} /></Fragment>
+
+  <section class="rc-head">
+    <div class="container">
+      <Breadcrumbs items={[{ label: "Inicio", href: "/" }, { label: "Recambios" }]} />
+      <h1 class="page-title">Recambio Rieju y Sherco para tu moto</h1>
+      <p>Dinos cuál tienes y te enseñamos solo lo que le vale.</p>
+      <form class="rc-pick" id="bike-form" action="/recambios">
+        <label class="field" data-brand hidden>Marca <select>{brands.map((b) => <option selected={b === chosen?.brand}>{b}</option>)}</select></label>
+        <label class="field">Modelo
+          <select name="moto" required>
+            <option value="">Elige tu moto</option>
+            {brands.map((b) => <optgroup label={b}>{motos.filter((m) => m.brand === b).map((m) => <option value={m.slug} selected={m.slug === bike?.slug} data-name={m.name}>{short(m)}</option>)}</optgroup>)}
+          </select>
+        </label>
+        <label class="field">Año
+          <select name="ano">
+            <option value="">No lo sé</option>
+            {Array.from({ length: thisYear + 2 - FIRST_YEAR }, (_, i) => thisYear + 1 - i).map((n) => <option selected={n === bike?.year}>{n}</option>)}
+          </select>
+        </label>
+        <button class="btn btn--accent">Ver recambios</button>
+      </form>
+      <a class="rc-other" href={chassis} target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="recambios_no_model">¿Tu moto no está en la lista? Pregúntanos</a>
+    </div>
+  </section>
+
+  <div class="container rc" data-bike={bike ? JSON.stringify(bike) : undefined}>
+    <div class:list={["rc-mine card", { "is-alone": !chosen }]}>
+      {chosen && (
+        <>
+          {chosen.images[0] ? <img src={chosen.images[0]} alt="" width="220" height="140" /> : <Icon name="moto" size={72} strokeWidth={1} />}
+          <div>
+            <small>Tu moto</small><b>{label}</b>
+            <p>{suitable.length ? "Todo lo que ves abajo le vale. " : ""}La recordamos en este dispositivo.</p>
+            <a class="link" href="/recambios" data-change>Cambiar de moto</a>
+          </div>
+        </>
+      )}
+      <div class="rc-vin">
+        <b>¿No encuentras la pieza?</b>
+        <p>Mándanos el número de bastidor por WhatsApp y la buscamos en el despiece oficial.</p>
+        <a class="btn btn--outline btn--sm" href={chassis} target="_blank" rel="noopener noreferrer" data-track="click_whatsapp" data-track-location="recambios_vin"><Icon name="whatsapp" size={16} /> Enviar bastidor</a>
+      </div>
+    </div>
+
+    <ul class="rc-tiles">
+      {TILES.map((t) => (
+        <li><a href={t.href} aria-current={t.type === type?.value ? "true" : undefined} {...(t.count ? {} : { target: "_blank", rel: "noopener noreferrer", "data-track": "click_whatsapp", "data-track-location": `recambios_${t.type}` })}>
+          <Icon name={t.icon} size={30} strokeWidth={1.5} /><b>{t.name}</b><small>{t.text}</small>
+          <em>{t.count ? `${t.count} ${t.count === 1 ? "artículo" : "artículos"}` : "Pídelo por WhatsApp"}</em>
+        </a></li>
+      ))}
+    </ul>
+
+    <section id="lista" aria-labelledby="list-title">
+      <div class="rc-title"><h2 id="list-title" class="sub-title">{title}</h2>{type && <a class="link" href={`${all}#lista`}>Ver todo</a>}</div>
+      {products.some((p) => p.isMock) && <p class="dev-mock-banner">Productos de demostración: no son reales</p>}
+      {list.length ? (
+        <SpareList client:load products={list} bike={bike} names={names} />
+      ) : (
+        <div class="empty-state">
+          <h3>{label ? `Aún no tenemos nada publicado para tu ${label}` : "Todavía no hay recambio publicado"}</h3>
+          <p>Somos distribuidores oficiales de las dos marcas. Dinos qué pieza necesitas y te contestamos con precio y plazo.</p>
+          <a class="btn btn--dark" href={whatsappUrl(`Hola, necesito una pieza para mi ${label ?? "moto"}: `)} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={18} /> Pedir una pieza</a>
+        </div>
+      )}
+    </section>
+
+    <div class="rc-fit">
+      <Icon name="wrench" size={28} />
+      <div><b>¿Prefieres que te lo montemos?</b><p>{isOnlineCheckoutReady() ? `Al pagar, elige recogerlo en la tienda y añade el montaje: te damos día en nuestro taller de ${SITE.address.city}.` : `Pide cita y lo montamos en nuestro taller de ${SITE.address.city}. Te decimos el precio antes.`}</p></div>
+      <a class="btn btn--outline btn--sm" href={`/cita-previa?motivo=mantenimiento${label ? `&moto=${encodeURIComponent(label)}` : ""}`}>Pedir cita</a>
+    </div>
+  </div>
+</MainLayout>
+
+<script>
+  import { readBike, saveBike, sparesUrl } from "../lib/catalog/my-bike";
+
+  const root = document.querySelector<HTMLElement>(".rc")!;
+  const form = document.getElementById("bike-form") as HTMLFormElement;
+  const model = form.querySelector<HTMLSelectElement>("[name=moto]")!;
+
+  // Llega con la moto elegida: se recuerda. Sin elegir, se usa la guardada.
+  const current = root.dataset.bike;
+  if (current) saveBike(JSON.parse(current));
+  else {
+    const saved = readBike();
+    if (saved && !location.search) location.replace(sparesUrl(saved) + location.hash);
+  }
+  root.querySelector("[data-change]")?.addEventListener("click", () => saveBike(null));
+
+  // Con JavaScript, la marca acorta la lista de modelos
+  const brandField = form.querySelector<HTMLElement>("[data-brand]")!;
+  const brand = brandField.querySelector("select")!;
+  const groups = [...model.querySelectorAll("optgroup")];
+  const show = () => {
+    const keep = model.value;
+    model.replaceChildren(model.options[0], ...groups.filter((g) => g.label === brand.value));
+    model.value = [...model.options].some((o) => o.value === keep) ? keep : "";
+  };
+  brandField.hidden = false;
+  form.classList.add("has-brand");
+  brand.addEventListener("change", show);
+  show();
+</script>
+
+<style>
+.rc-head { background: var(--graphite); color: #fff; padding: 1.1rem 0 2.25rem; }
+.rc-head :global(.breadcrumbs), .rc-head p { color: var(--text-inv-2); }
+.rc-head :global(.breadcrumbs a), .rc-head :global(.breadcrumbs [aria-current]) { color: #fff; }
+.rc-head .page-title { margin-top: 1rem; }
+.rc-head p { margin: .7rem 0 1.5rem; }
+.rc-pick { display: grid; grid-template-columns: 1.6fr .8fr auto; gap: .8rem; align-items: end; }
+.rc-pick.has-brand { grid-template-columns: 1fr 1.6fr .8fr auto; }
+.rc-pick .btn { min-height: 48px; }
+.rc-pick select { color: var(--text); }
+.rc-other { display: inline-block; margin-top: 1rem; font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; }
+.rc { padding-top: 1.75rem; padding-bottom: 4rem; }
+.rc-mine { display: grid; grid-template-columns: 220px 1fr 1fr; gap: 1.75rem; align-items: center; padding: 1.3rem 1.5rem; }
+.rc-mine.is-alone { grid-template-columns: minmax(0, 1fr); }
+.rc-mine img { width: 220px; height: 140px; object-fit: contain; }
+.rc-mine small { display: block; color: var(--text-2); }
+.rc-mine p { color: var(--text-2); font-size: .92rem; line-height: 1.5; margin: .35rem 0 .6rem; }
+.rc-vin { border-left: 1px solid var(--line); padding-left: 1.75rem; }
+.is-alone .rc-vin { border: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.5rem; align-items: center; }
+.is-alone .rc-vin .btn { grid-column: 2; grid-row: 1 / 3; }
+.is-alone .rc-vin p { margin-bottom: 0; }
+.rc-tiles { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: .8rem; margin: 1.25rem 0 2.5rem; }
+.rc-tiles a { height: 100%; border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 1.1rem .9rem; display: grid; align-content: start; gap: .25rem; }
+.rc-tiles a:hover, .rc-tiles a[aria-current] { border-color: var(--ink); }
+.rc-tiles a[aria-current] { box-shadow: inset 0 0 0 1px var(--ink); }
+.rc-tiles :global(svg) { color: var(--brand); margin-bottom: .4rem; }
+.rc-tiles b { font-size: .93rem; line-height: 1.25; }
+.rc-tiles small { color: var(--text-2); font-size: .8rem; line-height: 1.4; }
+.rc-tiles em { font-style: normal; font-size: .78rem; font-weight: 600; margin-top: .35rem; }
+#lista { scroll-margin-top: calc(var(--header-h) + 1rem); }
+.rc-title { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.rc-fit { display: flex; align-items: center; gap: 1.1rem; background: var(--paper-2); border-radius: var(--radius-lg); padding: 1.2rem 1.4rem; margin-top: 2rem; }
+.rc-fit p { margin: .1rem 0 0; color: var(--text-2); font-size: .92rem; line-height: 1.5; }
+.rc-fit .btn { margin-left: auto; }
+.rc-fit :global(svg) { color: var(--brand); flex: none; }
+@media (max-width: 900px) {
+  .rc-pick, .rc-pick.has-brand { grid-template-columns: 1fr 1fr; }
+  .rc-pick .field:nth-of-type(2), .rc-pick .btn { grid-column: 1 / -1; }
+  .rc-pick.has-brand .field:nth-of-type(3) { grid-column: 2; grid-row: 1; }
+  .rc-mine { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .rc-mine:not(.is-alone) { grid-template-columns: 110px minmax(0, 1fr); }
+  .rc-mine img { width: 110px; height: 80px; }
+  .rc-vin { grid-column: 1 / -1; border: 0; border-top: 1px solid var(--line); padding: 1rem 0 0; }
+  .is-alone .rc-vin { grid-template-columns: minmax(0, 1fr); }
+  .is-alone .rc-vin .btn { grid-column: 1; grid-row: auto; justify-self: start; margin-top: .8rem; }
+  /* Una fila que se desliza: así la lista con precios queda mucho más arriba */
+  .rc-tiles { display: flex; gap: .6rem; overflow-x: auto; margin: 1.25rem calc(var(--gutter) * -1) 2rem; padding: 0 var(--gutter) .3rem; scrollbar-width: none; }
+  .rc-tiles li { flex: none; }
+  .rc-tiles a { grid-template-columns: auto auto; column-gap: .7rem; align-items: center; padding: .7rem .95rem; }
+  .rc-tiles :global(svg) { grid-row: 1 / 3; width: 24px; height: 24px; margin: 0; }
+  .rc-tiles small { display: none; }
+  .rc-tiles em { margin: 0; }
+  .rc-fit { flex-wrap: wrap; }
+  .rc-fit > div { flex: 1; }
+  .rc-fit .btn { margin: 0; width: 100%; }
+}
+</style>

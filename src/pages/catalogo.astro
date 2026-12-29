@@ -2,8 +2,10 @@
 import MainLayout from "../layouts/MainLayout.astro";
 import FilteredMotoList from "../components/FilteredMotoList.jsx";
 import Breadcrumbs from "../components/ui/Breadcrumbs.astro";
+import { refreshMotorcycles } from "../lib/catalog/motorcycle-listings";
 import { getAllMotorcycles, toLegacyMoto, MOTO_SEGMENTS } from "../lib/catalog/motorcycles";
 
+await refreshMotorcycles();
 const motos = getAllMotorcycles().map(toLegacyMoto);
 const segmentos = MOTO_SEGMENTS.map((s) => ({ value: s.slug, label: s.name }));
 

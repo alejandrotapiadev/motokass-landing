@@ -6,6 +6,7 @@
  * tarea o un webhook repetidos nunca lo duplican. Si el envío falla se libera
  * la marca y el error hace que se reintente.
  */
+import { whenText } from "../agenda";
 import { formatPrice } from "../catalog/types";
 import { photoJpeg } from "../catalog/images";
 import { box, button, dataTable, h1, h2, layout, link, para, strong, type EmailAttachment, type EmailContent, type EmailMessage, type EmailSender } from "../email/layout";
@@ -102,7 +103,7 @@ export function renderCustomerOrderEmail(o: OrderRecord, links: EmailLinks = PUB
         ${para(`Hemos recibido el pago. Lo preparamos en la tienda y te escribimos en cuanto ${pickup ? "puedas recogerlo" : "salga"}.`)}
         ${button(links.order(o.id), "Seguir mi pedido")}
         ${h2(`Pedido ${o.orderNumber}`)}${productLines(o.items.map(orderLine), links.siteUrl)}${totals(o)}
-        ${para(when, true)}${para(attached, true)}`,
+        ${para(when, true)}${o.fitting ? para(`${strong("Montaje en el taller")}: has pedido el ${esc(whenText(o.fitting.day, o.fitting.hour))} para tu ${esc(o.fitting.vehicle)}. Te confirmamos la cita y el precio.`, true) : ""}${para(attached, true)}`,
     }),
   };
 }
@@ -114,6 +115,7 @@ export function renderStoreOrderEmail(o: OrderRecord, links: EmailLinks = PUBLIC
     ...(o.customerPhone ? [["Teléfono", link(`tel:${o.customerPhone}`, o.customerPhone)] as [string, string]] : []),
     ["Entrega", o.deliveryMethod === "pickup" ? "Recogida en tienda" : esc(addressText(o))],
     ...(o.promisedFrom ? [["Prometido", esc(o.promisedTo && o.promisedTo !== o.promisedFrom ? betweenDays(o.promisedFrom, o.promisedTo) : longDay(o.promisedFrom))] as [string, string]] : []),
+    ...(o.fitting ? [["Montaje", `${esc(whenText(o.fitting.day, o.fitting.hour))} · ${esc(o.fitting.vehicle)}<br>${link(`${links.siteUrl}/admin/citas?ver=pendientes`, "Confirmar la cita")}`] as [string, string]] : []),
     ...(o.notes ? [["Indicaciones", esc(o.notes)] as [string, string]] : []),
     ...(o.billing ? [["Factura a", `${esc(o.billing.name)} · ${esc(o.billing.taxId)}`] as [string, string]] : []),
   ];

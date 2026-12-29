@@ -5,13 +5,16 @@
  * falla, las demás siguen y el fallo sale en el registro.
  */
 import { button, dataTable, h1, layout, link, para, type EmailSender } from "../email/layout";
+import { cartReminder, serviceReminder, type ServiceDue } from "../email/reminder-emails";
 import { productUrl } from "../catalog/equipment-categories";
 import { esc } from "../sanitize";
+import { unsubscribeUrl } from "../unsubscribe";
 import { renderStockAlert, renderWithdrawalReceipt } from "./aftersales-emails";
 import type { AftersalesRepo } from "./aftersales-repo";
 import { longDay, madridClock } from "./delivery";
 import { renderReviewEmail, sendNoticeOnce, type EmailLinks } from "./order-emails";
 import { isMissingInDb, type OrdersRepo, type RpcCaller } from "./orders-repo";
+import { linesOf, savedCartUrl, type SavedItem } from "./saved-cart";
 import type { PaymentGateway } from "./stripe-checkout";
 import { applyPaidSession, type WebhookDeps } from "./stripe-webhook";
 import { STORE_CONFIG } from "./store-config";
@@ -70,6 +73,7 @@ export async function reconcile(gateway: PaymentGateway, deps: WebhookDeps, now 
   for (const r of refunds) {
     const saved = await deps.repo.recordRefund(r.paymentIntentId, r.refundedCents);
     if (saved.orderId) await deps.notifyRefunded?.(saved.orderId, r.refundedCents);
+    else if (!saved.found) await deps.reservations?.refunded(r.paymentIntentId, r.refundedCents);
   }
   return { cobros: count, devoluciones: refunds.length };
 }
@@ -112,6 +116,36 @@ export async function sendStockAlerts(deps: TaskDeps, limit = 40): Promise<TaskR
       await deps.send({ to: a.email, ...renderStockAlert({ productName: a.name, brand: a.brand, size: a.size, color: a.color, price: Number(a.price), image: a.image, url }, deps.links) });
     } catch (e) {
       await deps.rpc("release_stock_alert", { p_id: a.id });
+      throw e;
+    }
+  });
+}
+
+/** Un recordatorio del carrito, solo a quien lo pidió y si no ha comprado mientras tanto. */
+export async function remindCarts(deps: TaskDeps): Promise<TaskResult> {
+  const { siteUrl } = deps.links;
+  const due = ((await deps.rpc("claim_cart_reminders", { p_limit: 30 })) as { id: string; email: string; items: SavedItem[] }[] | null) ?? [];
+  return each(due, deps, async (c) => {
+    try {
+      const lines = await linesOf(c.items);
+      if (!lines.length) return false; // ya no se vende nada de lo que guardó
+      await deps.send({ to: c.email, ...cartReminder(lines, savedCartUrl(c.id, siteUrl), siteUrl, unsubscribeUrl(c.email, siteUrl)) });
+    } catch (e) {
+      await deps.rpc("release_cart_reminder", { p_id: c.id });
+      throw e;
+    }
+  });
+}
+
+/** «Toca revisión»: lo pide el cliente con su cita y el taller elige cuándo. */
+export async function remindServices(deps: TaskDeps): Promise<TaskResult> {
+  const { siteUrl } = deps.links;
+  const due = ((await deps.rpc("claim_service_reminders", { p_limit: 30 })) as (ServiceDue & { id: string; email: string })[] | null) ?? [];
+  return each(due, deps, async (s) => {
+    try {
+      await deps.send({ to: s.email, ...serviceReminder(s, siteUrl, unsubscribeUrl(s.email, siteUrl)) });
+    } catch (e) {
+      await deps.rpc("release_service_reminder", { p_id: s.id });
       throw e;
     }
   });

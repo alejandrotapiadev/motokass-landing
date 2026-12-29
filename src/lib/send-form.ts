@@ -3,9 +3,10 @@
  * los campos (required, type, minlength) y el servidor vuelve a hacerlo.
  *
  * Marcado: un [data-form-error] dentro del formulario y, justo después de él,
- * un [data-form-ok] oculto que ocupa su sitio al terminar.
+ * un [data-form-ok] oculto que ocupa su sitio al terminar. `onOk` recibe lo
+ * enviado y lo que contesta el servidor.
  */
-export function sendForm(form: HTMLFormElement, url: string, onOk?: (data: Record<string, string>) => void): void {
+export function sendForm(form: HTMLFormElement, url: string, onOk?: (sent: Record<string, string>, reply: Record<string, string>) => void): void {
   const error = form.querySelector<HTMLElement>("[data-form-error]")!;
   const button = form.querySelector<HTMLButtonElement>("[type=submit]")!;
   const label = button.innerHTML;
@@ -21,7 +22,7 @@ export function sendForm(form: HTMLFormElement, url: string, onOk?: (data: Recor
       const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
       if (res.ok) {
         const ok = form.nextElementSibling as HTMLElement;
-        onOk?.(data);
+        onOk?.(data, await res.json().catch(() => ({})));
         form.hidden = true;
         ok.hidden = false;
         ok.focus();

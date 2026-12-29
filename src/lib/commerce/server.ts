@@ -12,14 +12,15 @@ import { afterPayment, afterRefund, type AfterPaymentDeps } from "./after-paymen
 import type { TaskDeps } from "./daily-tasks";
 import { measurePurchase } from "./measure";
 import type { EmailLinks, EmailSender } from "./order-emails";
-import { orderLink, orderSecret } from "./order-access";
+import { reservationPaid, type ReservationDeps } from "./moto-reservations";
+import { orderLink, orderSecret, sign } from "./order-access";
 import type { WebhookDeps } from "./stripe-webhook";
 
 import { getRpc } from "../db";
 
 export { json, readJson } from "../http";
 export { isSameOrigin } from "../origin";
-export { isOnlineCheckoutReady } from "./readiness";
+export { isOnlineCheckoutReady, isReservationReady } from "./readiness";
 
 const env = import.meta.env;
 
@@ -64,6 +65,8 @@ export const sendWithResend: EmailSender = async (msg) => {
     subject: msg.subject,
     html: msg.html,
     replyTo: msg.replyTo,
+    // El segundo permite darse de baja desde el propio Gmail (RFC 8058)
+    ...(msg.unsubscribeUrl && { headers: { "List-Unsubscribe": `<${msg.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }),
     ...(msg.attachments?.length && { attachments: msg.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content) })) }),
   });
   if (error) throw new Error(error.message);
@@ -104,10 +107,24 @@ export async function getTaskDeps(request: Request): Promise<TaskDeps | null> {
   return { rpc, orders: await getOrdersRepo(), aftersales: await getAftersalesRepo(), send: sendWithResend, storeEmail: storeEmail(), links: emailLinks(getSiteUrl(request)) };
 }
 
+/** Enlace de /reserva: solo lo abre quien lo recibe. */
+export const reservationKey = (id: string): string => sign(orderSecret() ?? "", `reserva:${id}`);
+
+export async function getReservationDeps(siteUrl: string): Promise<ReservationDeps> {
+  return {
+    rpc: await requireRpc(),
+    gateway: env.STRIPE_SECRET_KEY ? getPaymentGateway() : null,
+    send: sendWithResend,
+    storeEmail: storeEmail(),
+    siteUrl,
+    link: (id) => `${siteUrl}/reserva?r=${id}&k=${reservationKey(id)}`,
+  };
+}
+
 export async function getWebhookDeps(siteUrl: string): Promise<WebhookDeps> {
   const secret = env.STRIPE_WEBHOOK_SECRET;
   if (!secret) throw new Error("STRIPE_WEBHOOK_SECRET no configurada");
-  const deps = await getAfterPaymentDeps(siteUrl);
+  const [deps, reservations] = await Promise.all([getAfterPaymentDeps(siteUrl), getReservationDeps(siteUrl)]);
   const client = getStripe();
   return {
     repo: deps.repo,
@@ -117,6 +134,14 @@ export async function getWebhookDeps(siteUrl: string): Promise<WebhookDeps> {
       // El reembolso ya está anotado: la rectificativa se puede emitir desde el panel
       if (!isMissingInDb(e)) throw e;
     }),
+    reservations: {
+      paid: (s) => reservationPaid(s, reservations),
+      expired: (id) => reservations.rpc("cancel_motorcycle_reservation", { p_id: id }),
+      refunded: (pi, cents) => reservations.rpc("refund_motorcycle_reservation", { p_payment_intent_id: pi, p_refunded_cents: cents }).then(Boolean, (e) => {
+        if (isMissingInDb(e)) return false;
+        throw e;
+      }),
+    },
   };
 }
 

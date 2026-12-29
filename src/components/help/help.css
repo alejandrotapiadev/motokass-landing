@@ -35,6 +35,12 @@
 
 @keyframes mk-help-in { from { opacity: 0; transform: translateY(12px); } }
 
+/* Sin hueco al lado del contenido se queda en el icono: con texto taparía botones */
+@media (max-width: 1620px) {
+  .mk-help { width: 54px; height: 54px; padding: 0; justify-content: center; right: 14px; bottom: 18px; }
+  .mk-help span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
 @media (max-width: 900px) {
   .mk-help { display: none; }
   .mk-helpbox { right: 0; left: 0; bottom: 0; width: auto; max-width: none; border-radius: 14px 14px 0 0; max-height: 86dvh; padding-bottom: env(safe-area-inset-bottom); z-index: 920; box-shadow: 0 0 0 100vmax rgba(14, 15, 18, .5); }

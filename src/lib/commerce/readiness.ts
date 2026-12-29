@@ -10,3 +10,6 @@ export function isOnlineCheckoutReady(): boolean {
     Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY)
   );
 }
+
+/** Reserva de motos con señal: además de poder cobrar, tiene que estar activada. */
+export const isReservationReady = (): boolean => STORE_CONFIG.motorcycleReservation.enabled && isOnlineCheckoutReady();

@@ -200,6 +200,23 @@ describe("startCheckout (/api/checkout)", () => {
     expect(r).toMatchObject({ ok: true });
   });
 
+  it("montaje: solo con recambio, recogida y un hueco posible", async () => {
+    const { productId } = await seedProduct(db, { slug: "kit", price: 64.9, stock: 9 });
+    const item = [{ productId, sku: null, color: null, size: null, quantity: 1 }];
+    const pickup = { deliveryMethod: "pickup" as const, address: null };
+    const ask = (day: string, hour = "11:00", over: Partial<CheckoutRequest> = pickup) => startCheckout(request(item, { ...over, fitting: { vehicle: "Rieju MR", day, hour } }), deps);
+    const bad = { ok: false, status: 409, fields: { "fitting.day": expect.any(String) } };
+    expect(await ask("2026-10-01")).toMatchObject(bad); // un casco no se monta
+    await db.query("UPDATE equipment_products SET category = 'recambios'");
+    expect(await ask("2026-09-29")).toMatchObject(bad); // hoy todavía no está listo
+    expect(await ask("2026-10-03")).toMatchObject(bad); // sábado
+    expect(await ask("2026-10-02", "17:00")).toMatchObject(bad); // viernes por la tarde
+    expect(await ask("2026-10-01", "11:00", {})).toMatchObject(bad); // con envío a casa
+    expect(gateway.created).toHaveLength(0);
+    const r = await ask("2026-10-01");
+    expect(r.ok && (await repo.getOrder(r.data.orderId))?.fitting).toEqual({ vehicle: "Rieju MR", day: "2026-10-01", hour: "11:00" });
+  });
+
   it("no funciona si el pago online no está configurado", async () => {
     const { productId } = await seedProduct(db, { slug: "off2", price: 10, stock: 5 });
     const r = await startCheckout(request([{ productId, sku: null, color: null, size: null, quantity: 1 }]), { ...deps, config: STORE_CONFIG });

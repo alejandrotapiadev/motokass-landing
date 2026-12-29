@@ -8,7 +8,9 @@ import { EMPTY_FORM, buildRequest, readDraft, saveDraft, toItems, type CheckoutF
 import { checkoutRequestSchema, fieldErrors } from "../../lib/commerce/checkout-schema";
 import type { Quote } from "../../lib/commerce/checkout-service";
 import type { LineIssue } from "../../lib/commerce/pricing";
-import { betweenDays, pickupPromise, readyText, shippingPromise } from "../../lib/commerce/delivery";
+import { fittingDays } from "../../lib/agenda";
+import { bikeLabel, readBike } from "../../lib/catalog/my-bike";
+import { betweenDays, longDay, pickupPromise, readyText, shippingPromise } from "../../lib/commerce/delivery";
 import { checkPostalCode } from "../../lib/commerce/postal";
 import { readPostal, savePostal } from "../../lib/commerce/saved-postal";
 import { STORE_CONFIG, isFreeShipping, needsFullInvoice, type DeliveryMethod, type StoreConfig } from "../../lib/commerce/store-config";
@@ -61,7 +63,8 @@ export default function CheckoutPage({ now: serverNow, helpUrl, storePhoto, conf
 
   useEffect(() => {
     const draft = readDraft();
-    setForm({ ...draft.form, postalCode: draft.form.postalCode || readPostal() });
+    const bike = readBike();
+    setForm({ ...draft.form, postalCode: draft.form.postalCode || readPostal(), fitVehicle: draft.form.fitVehicle || (bike ? bikeLabel(bike) : "") });
     if (draft.delivery && (draft.delivery === "pickup" ? config.pickupInStore : shipping)) setDelivery(draft.delivery);
     setHydrated(true);
     // Volver atrás desde Stripe recupera la página congelada en «Conectando…»
@@ -106,7 +109,7 @@ export default function CheckoutPage({ now: serverNow, helpUrl, storePhoto, conf
   }, [failed]);
 
   const mustInvoice = quote != null && needsFullInvoice(quote.total, config);
-  const requestOf = (f: CheckoutForm) => buildRequest({ ...f, invoice: f.invoice || mustInvoice }, { delivery, items, idempotencyKey: idempotencyKey.current ?? "0".repeat(16), gaClientId: null });
+  const requestOf = (f: CheckoutForm) => buildRequest({ ...f, invoice: f.invoice || mustInvoice }, { delivery, items, idempotencyKey: idempotencyKey.current ?? "0".repeat(16), gaClientId: null, canFit: quote?.canFit });
   const validate = (f: CheckoutForm): Record<string, string> => {
     const parsed = checkoutRequestSchema.safeParse(requestOf(f));
     const found = parsed.success ? {} : fieldErrors(parsed.error);
@@ -205,7 +208,8 @@ export default function CheckoutPage({ now: serverNow, helpUrl, storePhoto, conf
   const imageOf = (productId: string) => state.lines.find((l) => l.productId === productId)?.image ?? null;
 
   const err = (key: string) => (errors[key] ? <span className="field__error" id={`err-${key}`} role="alert">{errors[key]}</span> : null);
-  const input = (key: "email" | "phone" | "name" | "taxId" | "company", errKey: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+  const slots = quote?.canFit && delivery === "pickup" && form.fit && ready ? fittingDays(ready, date) : [];
+  const input = (key: "email" | "phone" | "name" | "taxId" | "company" | "fitVehicle", errKey: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <input value={form[key]} onChange={(e) => patch({ [key]: e.target.value })} aria-invalid={Boolean(errors[errKey])} aria-describedby={errors[errKey] ? `err-${errKey}` : undefined} {...props} />
   );
 
@@ -298,6 +302,39 @@ export default function CheckoutPage({ now: serverNow, helpUrl, storePhoto, conf
               </div>
             </div>
           )}
+
+          {quote?.canFit && (delivery === "pickup" ? (
+            <div className="card co__fit">
+              <label className="check">
+                <input type="checkbox" checked={form.fit} onChange={(e) => patch({ fit: e.target.checked })} />
+                <span><b>Montádmelo en el taller</b><br />El montaje se paga allí. Te decimos el precio al confirmarte la cita.</span>
+              </label>
+              {form.fit && (
+                <div className="fields fields--stack">
+                  <label className="field full">Tu moto
+                    {input("fitVehicle", "fitting.vehicle", { maxLength: 120, placeholder: "Marca, modelo y año" })}
+                    {err("fitting.vehicle")}
+                  </label>
+                  <label className="field">Día
+                    <select value={form.fitDay} onChange={(e) => patch({ fitDay: e.target.value, fitHour: "" })} aria-invalid={Boolean(errors["fitting.day"])}>
+                      <option value="">Elige un día</option>
+                      {slots.map((s) => <option key={s.day} value={s.day}>{capital(longDay(s.day))}</option>)}
+                    </select>
+                    {err("fitting.day")}
+                  </label>
+                  <label className="field">Hora
+                    <select value={form.fitHour} disabled={!form.fitDay} onChange={(e) => patch({ fitHour: e.target.value })} aria-invalid={Boolean(errors["fitting.hour"])}>
+                      <option value="">Elige la hora</option>
+                      {slots.find((s) => s.day === form.fitDay)?.hours.map((h) => <option key={h}>{h}</option>)}
+                    </select>
+                    {err("fitting.hour")}
+                  </label>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="co__fit-tip"><Icon name="wrench" size={18} /> <span>¿Quieres que te lo montemos? <button type="button" className="link" onClick={() => { setDelivery("pickup"); patch({ fit: true }); }}>Recógelo en la tienda y elige día en el taller</button></span></p>
+          ))}
 
           <div className="fields fields--stack">
             <label className="field full">Nombre y apellidos

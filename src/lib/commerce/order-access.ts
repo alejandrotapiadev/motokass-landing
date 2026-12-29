@@ -16,9 +16,10 @@ import { isUuid } from "./pricing";
 const COOKIE = "mk_pedido";
 const HOURS = 2;
 
-const sign = (secret: string, data: string) => createHmac("sha256", secret).update(data).digest("hex").slice(0, 48);
+export const sign = (secret: string, data: string) => createHmac("sha256", secret).update(data).digest("hex").slice(0, 48);
 
-function same(a: string, b: string): boolean {
+/** Compara dos firmas sin dar pistas por el tiempo que tarda. */
+export function same(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);

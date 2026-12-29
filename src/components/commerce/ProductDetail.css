@@ -42,6 +42,8 @@
 .pd__price b.is-sale { color: var(--accent); }
 .pd__price s { font-size: 1.05rem; }
 .pd__was { margin: .4rem 0 0; font-size: .76rem; color: var(--text-2); }
+.pd__bike { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: .9rem; }
+.pd__bike svg { flex: none; }
 
 .pd__opt { border: 0; padding: 0; margin: 0; min-width: 0; }
 .pd__opt legend { width: 100%; padding: 0; font-size: .92rem; }

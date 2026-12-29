@@ -45,6 +45,9 @@ ALTER TABLE equipment_products
   ADD COLUMN IF NOT EXISTS size_guide_id        UUID        REFERENCES size_guides(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS complement_ids       UUID[]      NOT NULL DEFAULT '{}',
   ADD COLUMN IF NOT EXISTS compatible_models    TEXT[]      NOT NULL DEFAULT '{}',
+  -- Años de esos modelos a los que les vale (vacío = todos)
+  ADD COLUMN IF NOT EXISTS compatible_from      INTEGER     CHECK (compatible_from BETWEEN 1980 AND 2100),
+  ADD COLUMN IF NOT EXISTS compatible_to        INTEGER     CHECK (compatible_to BETWEEN 1980 AND 2100),
   ADD COLUMN IF NOT EXISTS manual_rank          INTEGER     CHECK (manual_rank IS NULL OR manual_rank > 0),
   ADD COLUMN IF NOT EXISTS units_sold           INTEGER     NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS supplier_lead_days   INTEGER     CHECK (supplier_lead_days IS NULL OR supplier_lead_days BETWEEN 1 AND 90),
@@ -349,6 +352,8 @@ BEGIN
     size_guide_id = NULLIF(p->>'size_guide_id', '')::UUID,
     complement_ids = _text_array(p->'complement_ids')::UUID[],
     compatible_models = _text_array(p->'compatible_models'),
+    compatible_from = NULLIF(p->>'compatible_from', '')::INTEGER,
+    compatible_to = NULLIF(p->>'compatible_to', '')::INTEGER,
     manual_rank = NULLIF(p->>'manual_rank', '')::INTEGER,
     supplier_lead_days = NULLIF(p->>'supplier_lead_days', '')::INTEGER,
     weight_grams = NULLIF(p->>'weight_grams', '')::INTEGER,
