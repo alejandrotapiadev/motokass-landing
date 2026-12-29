@@ -9,7 +9,7 @@ import type { EquipmentProduct } from "../../lib/catalog/types";
 import { discountPercent, formatPrice } from "../../lib/catalog/types";
 import { findVariant, priceFrom, variantStock } from "../../lib/catalog/equipment-mapper";
 import { brandUrl } from "../../lib/catalog/brands";
-import { getCategory } from "../../lib/catalog/equipment-categories";
+import { SPARES_CATEGORY, categoryUrl, getCategory } from "../../lib/catalog/equipment-categories";
 import { MEASURES, rangeText, type SizeGuide } from "../../lib/catalog/size-guides";
 import { fitLabel } from "../../lib/catalog/fit";
 import { bikeLabel, fitsBike, fitText, readBike, sparesUrl, type Bike } from "../../lib/catalog/my-bike";
@@ -136,7 +136,7 @@ export default function ProductDetail({ product: p, guide = null, helpUrl, initi
       </ProductGallery>
 
       <div className="pd__buy">
-        <p className="pd__brand">{p.brand} · <a href={brandUrl(p.brand)}>Ver todo de la marca</a></p>
+        <p className="pd__brand">{p.brand} · {p.category === SPARES_CATEGORY ? <a href={categoryUrl(SPARES_CATEGORY)}>Ver todo el recambio</a> : <a href={brandUrl(p.brand)}>Ver todo de la marca</a>}</p>
         <h1 className="page-title">{p.name}</h1>
         {p.rating != null && p.reviewCount > 0 && (
           <p className="pd__rate">

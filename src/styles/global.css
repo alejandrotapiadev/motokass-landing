@@ -33,9 +33,11 @@
   --brand-2: #2E5AA6;
   --accent: #D7261E;       /* rojo: solo CTAs y ofertas */
   --accent-dark: #B31E17;
-  --ok: #1E8E4E;
-  --warn: #B7791F;
+  --accent-light: #FF6B61;  /* el rojo en textos sobre fondo oscuro */
+  --ok: #187A42;
+  --warn: #8F5B0F;
   --whatsapp: #25D366;
+  --whatsapp-dark: #0F7A40; /* textos e iconos sobre fondo claro */
 
   --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
   --font-body: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -361,7 +363,7 @@ img { max-width: 100%; }
 
 /* Caja de ayuda por WhatsApp */
 .wa-box { display: flex; align-items: center; gap: 1rem; background: #EAF7EF; border-radius: var(--radius-lg); padding: 1.1rem 1.4rem; }
-.wa-box > svg { color: #128C4A; flex: none; }
+.wa-box > svg { color: var(--whatsapp-dark); flex: none; }
 .wa-box b { display: block; }
 .wa-box div > span { font-size: .9rem; color: #4A5560; }
 .wa-box .btn { margin-left: auto; }

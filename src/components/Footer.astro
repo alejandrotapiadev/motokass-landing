@@ -122,8 +122,8 @@ const columns: { title: string; links: { label: string; href: string; hot?: bool
 .footer__end::before { content: ""; position: absolute; top: 0; left: var(--gutter); right: var(--gutter); border-top: 1px solid var(--line-dark); }
 .footer__pay { margin-left: auto; color: #fff; font-weight: 600; }
 
-.minifoot { display: flex; flex-wrap: wrap; gap: .4rem 1.5rem; padding-top: 1.5rem; padding-bottom: 2rem; font-size: .8rem; color: var(--text-2); margin-top: 3rem; }
-.minifoot a { text-decoration: underline; text-underline-offset: 3px; }
+.minifoot { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem 1.5rem; padding-top: 1.5rem; padding-bottom: 2rem; font-size: .8rem; color: var(--text-2); margin-top: 3rem; }
+.minifoot a { display: inline-block; padding: .35rem 0; text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 1000px) {
   .footer__in { grid-template-columns: 1fr 1fr; }

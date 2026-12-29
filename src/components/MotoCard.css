@@ -64,7 +64,7 @@
 .moto-tipo { font-size: .72rem; font-weight: 600; color: var(--text-2, #5f6570); text-transform: uppercase; letter-spacing: .06em; }
 .moto-meta { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; font-size: .8rem; }
 .moto-cc { font-weight: 700; color: var(--text, #15171b); }
-.moto-stock { color: var(--ok, #1e8e4e); font-weight: 600; }
+.moto-stock { color: var(--ok); font-weight: 600; }
 .moto-stock--no { color: var(--text-2, #5f6570); }
 .moto-foot {
   margin-top: auto;

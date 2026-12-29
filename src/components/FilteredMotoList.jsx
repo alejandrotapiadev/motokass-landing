@@ -210,6 +210,7 @@ export default function FilteredMotoList({ motos, segmentos = [], initialSegment
       </div>
 
       {/* ── GRID ────────────────────────────────────────────────── */}
+      <h2 className="sr-only">Modelos</h2>
       <div className="motos-grid" ref={gridRef}>
         {pagMoots.length > 0
           ? pagMoots.map(m => (
@@ -320,7 +321,7 @@ export default function FilteredMotoList({ motos, segmentos = [], initialSegment
           box-shadow: 0 -2px 0 0 var(--ink) inset;
         }
         .csel__val       { flex: 1; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .csel__placeholder { flex: 1; color: #9ca3af; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .csel__placeholder { flex: 1; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .csel__clear {
           color: #9ca3af;
           font-size: 1rem;
@@ -447,7 +448,7 @@ export default function FilteredMotoList({ motos, segmentos = [], initialSegment
         .resultado-count {
           font-size: 0.85rem;
           font-weight: 600;
-          color: #94a3b8;
+          color: var(--text-2);
           margin: 0;
         }
 

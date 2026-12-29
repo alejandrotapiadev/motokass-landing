@@ -10,6 +10,9 @@ Lo que no es código, en este orden:
 
 1. **Base de datos.** Aplicar en Supabase las migraciones pendientes, por orden de fecha:
    `20261228_catalogo_2027.sql`, `20261229_posventa_2027.sql` y `20261230_segunda_etapa.sql`.
+   Se pega cada archivo entero en el SQL Editor. Se pueden aplicar antes de publicar: la web
+   actual sigue funcionando con ellas. Las anteriores ya están puestas; no las repitas, porque
+   la de posventa amplía funciones de la de venta online y volverían a la versión vieja.
 2. **Datos legales.** Nombre completo del titular (`SITE.legalName` en `src/lib/site.ts`) y
    régimen de IVA (`invoices.vatRegime`, lo dice la gestoría). Sin los dos no se emiten
    facturas; al completarlos, cada compra lleva la suya y las que falten se hacen con un

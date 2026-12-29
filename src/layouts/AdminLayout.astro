@@ -49,7 +49,7 @@ const waiting = NAV.reduce((sum, n) => sum + (n.count ?? 0), 0);
     <div class="ad__w">
       <details class="ad__n" data-menu>
         <summary><span class="ad__brand">MOTO<i>KASS</i></span><span class="ad__burger"><Icon name="menu" size={22} /> Menú{waiting > 0 && <b>{waiting}</b>}</span></summary>
-        <div class="ad__side">
+        <div class="ad__side" role="region" aria-label="Menú del panel">
           <a class="ad__brand" href="/admin/hoy">MOTO<i>KASS</i></a>
           <nav aria-label="Panel">
             {NAV.map((n) => (

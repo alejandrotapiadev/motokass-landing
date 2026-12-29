@@ -48,6 +48,7 @@ const categories = getActiveCategories().slice(0, 6);
     ) : <p class="of__lead">El precio tachado es el más bajo que ha tenido cada producto en los últimos 30 días.</p>}
 
     {source === "mock" && products.length > 0 && <p class="dev-mock-banner">Datos DEMO de desarrollo</p>}
+    {products.length > 0 && <h2 class="sr-only">Equipamiento</h2>}
     {products.length > 0 && <ProductGrid products={products.map(toListItem)} />}
 
     {motos.length > 0 && (

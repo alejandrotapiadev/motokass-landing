@@ -28,7 +28,7 @@ const month = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("e
           </label>
         );
       }
-      return free ? <a href={`${href}?fecha=${day}`} aria-label={`Pedir cita el ${longDay(day)}`}><span>{face}</span></a> : <i title={title} aria-hidden="true"><span>{face}</span></i>;
+      return free ? <a href={`${href}?fecha=${day}`}><span>{face}</span><em class="sr-only">{longDay(day)}</em></a> : <i title={title} aria-hidden="true"><span>{face}</span></i>;
     })}
   </div>
 ))}
@@ -45,6 +45,6 @@ const month = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("e
 .dg :checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
 .dg :checked + span small { color: #fff; }
 .dg :focus-visible + span { box-shadow: 0 0 0 3px rgba(31, 63, 122, .35); }
-.dg i span, .dg :disabled + span { background: var(--paper-2); border-color: var(--paper-2); color: #9A9CA3; text-decoration: line-through; }
+.dg i span, .dg :disabled + span { background: var(--paper-2); border-color: var(--paper-2); color: var(--text-2); text-decoration: line-through; }
 .dg i small, .dg :disabled + span small { color: inherit; }
 </style>

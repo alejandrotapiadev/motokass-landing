@@ -23,7 +23,7 @@
 .pc__price s { font-size: .85rem; color: var(--text-2); }
 .pc__sizes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
 .pc__sizes li { font-size: .74rem; font-weight: 600; border: 1px solid var(--line); border-radius: 2px; padding: .16rem .42rem; background: #fff; }
-.pc__sizes .off { color: #74777E; text-decoration: line-through; background: #FAFAF9; }
+.pc__sizes .off { color: var(--text-2); text-decoration: line-through; background: #FAFAF9; }
 .pc__sizes .on { background: var(--ink); border-color: var(--ink); color: #fff; }
 .pc__ship { margin: 0; font-size: .78rem; font-weight: 600; color: var(--ok); }
 .pc__ship .is-low { color: #8F5B0C; }

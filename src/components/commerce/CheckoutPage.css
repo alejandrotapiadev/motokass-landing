@@ -2,6 +2,7 @@
 .co__back { display: inline-flex; gap: .4rem; align-items: center; font-size: .86rem; font-weight: 600; margin-bottom: .8rem; }
 .co__back:hover { text-decoration: underline; text-underline-offset: 3px; }
 .co__intro { color: var(--text-2); line-height: 1.6; margin: .8rem 0 0; max-width: 62ch; }
+.co__main > .empty-state { margin-top: 1.4rem; }
 .co__mini { display: none; }
 
 .co fieldset { border: 0; border-top: 1px solid var(--line); margin: 1.6rem 0 0; padding: 1.6rem 0 0; min-width: 0; }

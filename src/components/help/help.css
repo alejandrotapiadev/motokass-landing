@@ -12,7 +12,7 @@
 .mk-helpbox__opt { display: grid; grid-template-columns: 40px 1fr auto; gap: .85rem; align-items: center; text-align: left; width: 100%; border: 1px solid var(--line); border-radius: var(--radius-lg); background: #fff; padding: .85rem .9rem; font: inherit; color: inherit; cursor: pointer; }
 .mk-helpbox__opt:hover { border-color: var(--ink); }
 .mk-helpbox__opt > span:first-child { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--paper-2); }
-.mk-helpbox__opt--wa > span:first-child { background: #E4F8EC; color: #128C4A; }
+.mk-helpbox__opt--wa > span:first-child { background: #E4F8EC; color: var(--whatsapp-dark); }
 .mk-helpbox__opt b { display: block; font-size: .95rem; }
 .mk-helpbox__opt small { display: block; color: var(--text-2); font-size: .82rem; line-height: 1.4; margin-top: .1rem; }
 .mk-helpbox__links { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: 0 1rem 1rem; font-size: .85rem; font-weight: 600; }

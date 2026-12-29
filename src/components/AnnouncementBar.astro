@@ -6,7 +6,7 @@ const items = getAnnouncements();
 ---
 
 {items.length > 0 && (
-  <div class="announce">
+  <div class="announce" role="region" aria-label="Envío, recogida y cambios">
     <ul class="container">
       {items.map((i) => <li><Icon name={i.icon} size={15} /> {i.text}</li>)}
     </ul>

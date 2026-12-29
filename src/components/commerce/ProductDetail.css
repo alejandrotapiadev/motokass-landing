@@ -54,7 +54,7 @@
 .pd__sizes button { height: 50px; padding: 0 .3rem; border: 1.5px solid var(--line); border-radius: 3px; background: #fff; color: var(--text); font: 700 .98rem var(--font-body); cursor: pointer; transition: border-color .15s var(--ease), background .15s var(--ease), color .15s var(--ease); }
 .pd__sizes button:hover { border-color: var(--ink); }
 .pd__sizes button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.pd__sizes .off { color: #74777E; text-decoration: line-through; background: #FAFAF9; border-style: dashed; }
+.pd__sizes .off { color: var(--text-2); text-decoration: line-through; background: #FAFAF9; border-style: dashed; }
 .has-error .pd__sizes button:not(.off) { border-color: var(--accent); }
 .pd__opt .field__error { margin: 0 0 .5rem; }
 .pd__alert { margin: 0; font-size: .82rem; color: var(--text-2); }
@@ -73,7 +73,7 @@
 .pd__deliv b { display: block; font-size: .93rem; line-height: 1.4; }
 .pd__deliv div > span { font-size: .83rem; color: var(--text-2); line-height: 1.45; }
 .pd__wa { display: grid; grid-template-columns: 24px 1fr 18px; gap: .8rem; align-items: center; background: #EAF7EF; border-radius: var(--radius-lg); padding: .85rem 1.1rem; font-size: .9rem; }
-.pd__wa svg:first-child { color: #128C4A; }
+.pd__wa svg:first-child { color: var(--whatsapp-dark); }
 .pd__wa:hover b { text-decoration: underline; text-underline-offset: 3px; }
 
 .alertme { display: grid; gap: .6rem; background: var(--paper-2); border-radius: var(--radius-lg); padding: 1rem 1.1rem; }

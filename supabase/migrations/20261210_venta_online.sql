@@ -149,9 +149,9 @@ BEGIN
 END $$;
 
 -- ---------- 4. Citas: motivo «prueba» ----------
--- La tabla citas se creó a mano (ver README). Si tiene un CHECK sobre motivo
+-- La tabla citas se creó a mano. Si tiene un CHECK sobre motivo
 -- se sustituye por uno que admite todos los motivos del formulario
--- (src/lib/validacion.ts → MOTIVOS_CITA). NOT VALID: no revisa citas antiguas.
+-- (src/lib/appointments.ts). NOT VALID: no revisa citas antiguas.
 DO $$
 DECLARE
   c RECORD;

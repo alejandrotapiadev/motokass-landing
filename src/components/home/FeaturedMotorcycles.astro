@@ -21,7 +21,7 @@ const motos = getFeaturedMotorcycles(4);
     <ul class="moto-grid">
       {motos.map((m) => (
         <li>
-          <a href={m.url} class="moto-grid__link" aria-label={`Ver moto ${m.name}`}>
+          <a href={m.url} class="moto-grid__link">
             <MotoCard {...toLegacyMoto(m)} />
           </a>
         </li>

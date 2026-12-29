@@ -6,7 +6,7 @@ import { searchAll } from "../lib/catalog/search-index";
 import { matchCategories } from "../lib/catalog/search";
 import { getAllProducts } from "../lib/catalog/equipment";
 import { toListItem } from "../lib/catalog/equipment-mapper";
-import { EQUIPMENT_CATEGORIES, getActiveCategories, categoryUrl } from "../lib/catalog/equipment-categories";
+import { getActiveCategories, categoryUrl } from "../lib/catalog/equipment-categories";
 import { formatPriceRound } from "../lib/catalog/types";
 import { whatsappUrl } from "../lib/site";
 
@@ -133,6 +133,6 @@ const total = results?.total ?? 0;
 .sp-text span { font-size: .82rem; color: var(--text-2); }
 .sp-price { font-weight: 700; white-space: nowrap; }
 .sp-ask { margin: 2.5rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--line); }
-.sp-ask a { color: #128C4A; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.sp-ask a { color: var(--whatsapp-dark); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 560px) { .sp-form .btn { padding: 0 1rem; } }
 </style>

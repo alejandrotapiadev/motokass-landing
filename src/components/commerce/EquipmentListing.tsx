@@ -290,6 +290,7 @@ export default function EquipmentListing({ products, baseUrl, categorySlug = nul
         <aside className="el__side" aria-label="Filtros">{filterPanel}</aside>
 
         <div>
+          <h2 className="sr-only">Productos</h2>
           {visible.length > 0 ? (
             <div className="el__grid" key={urlFor(paged.page)}>
               <ProductGrid products={paged.items.slice(0, HELP_AFTER)} priorityCount={3} sizesFor={sizesFor} className="product-grid--3" />

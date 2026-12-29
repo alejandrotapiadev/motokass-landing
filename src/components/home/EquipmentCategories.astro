@@ -41,9 +41,9 @@ const categories = getActiveCategories();
         const cover = COVERS[c.slug] ?? null;
         return (
           <li class:list={["eq-tile", { "eq-tile--photo": cover, "eq-tile--lead": i === 0 }]}>
-            <a href={categoryUrl(c.slug)} aria-label={`Ver ${c.name.toLowerCase()}`}>
+            <a href={categoryUrl(c.slug)}>
               {cover ? (
-                <Image src={cover} alt={`${c.name} en la tienda MOTOKASS`} widths={[320, 480]} sizes="(max-width: 760px) 100vw, 40vw" loading="lazy" class="eq-tile__img" />
+                <Image src={cover} alt="" widths={[320, 480]} sizes="(max-width: 760px) 100vw, 40vw" loading="lazy" class="eq-tile__img" />
               ) : (
                 <span class="eq-tile__icon"><Icon name={c.icon} size={120} strokeWidth={0.9} /></span>
               )}
