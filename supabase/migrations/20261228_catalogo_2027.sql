@@ -632,7 +632,10 @@ BEGIN
   IF to_regclass('storage.buckets') IS NOT NULL THEN
     INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
     VALUES ('productos', 'productos', TRUE, 4194304, ARRAY['image/webp','image/jpeg','image/png','application/pdf'])
-    ON CONFLICT (id) DO NOTHING;
+    -- Si ya existe, conserva lo que admitía y añade el PDF de los manuales
+    ON CONFLICT (id) DO UPDATE
+      SET allowed_mime_types = ARRAY(SELECT DISTINCT unnest(buckets.allowed_mime_types || EXCLUDED.allowed_mime_types))
+      WHERE buckets.allowed_mime_types IS NOT NULL;
   END IF;
 END $$;
 

@@ -3,6 +3,8 @@
  * Migración 20261228_catalogo_2027.sql contra PostgreSQL real (PGlite):
  * alta y edición de productos, precio anterior legal, stock y avisos.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { asRole, createTestDb, pgliteRpc, seedProduct } from "./pglite";
@@ -192,5 +194,31 @@ describe("permisos", () => {
       ('a','A','d','c','Rutas','/i','published'), ('b','B','d','c','Rutas','/i','draft')`);
     const { rows } = await asRole(db, "anon", () => db.query<{ slug: string }>("SELECT slug FROM blog_posts"));
     expect(rows.map((r) => r.slug)).toEqual(["a"]);
+  });
+});
+
+describe("almacén de fotos", () => {
+  const buckets = "SELECT public, file_size_limit::int AS max, allowed_mime_types AS types FROM storage.buckets WHERE id = 'productos'";
+  const migrate = () => db.exec(readFileSync(path.resolve(__dirname, "../../supabase/migrations/20261228_catalogo_2027.sql"), "utf8"));
+  beforeEach(() => db.exec("CREATE SCHEMA storage; CREATE TABLE storage.buckets (id TEXT PRIMARY KEY, name TEXT, public BOOLEAN, file_size_limit BIGINT, allowed_mime_types TEXT[])"));
+
+  it("si no existe, lo crea para fotos y manuales", async () => {
+    await migrate();
+    const { rows } = await db.query<{ types: string[] }>(buckets);
+    expect(rows[0].types).toEqual(expect.arrayContaining(["image/webp", "image/jpeg", "application/pdf"]));
+  });
+
+  it("si ya existe solo para imágenes, añade el PDF y respeta lo demás", async () => {
+    await db.exec("INSERT INTO storage.buckets VALUES ('productos', 'productos', TRUE, 5000000, ARRAY['image/jpeg','image/png','image/webp','image/avif'])");
+    await migrate();
+    const { rows } = await db.query<{ public: boolean; max: number; types: string[] }>(buckets);
+    expect(rows[0]).toMatchObject({ public: true, max: 5000000 });
+    expect([...rows[0].types].sort()).toEqual(["application/pdf", "image/avif", "image/jpeg", "image/png", "image/webp"]);
+  });
+
+  it("si admite cualquier archivo, no lo limita", async () => {
+    await db.exec("INSERT INTO storage.buckets VALUES ('productos', 'productos', TRUE, NULL, NULL)");
+    await migrate();
+    expect((await db.query<{ types: string[] | null }>(buckets)).rows[0].types).toBeNull();
   });
 });
