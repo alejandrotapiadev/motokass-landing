@@ -22,6 +22,15 @@ export default defineConfig({
   integrations: [react()],
   security: {
     checkOrigin: false,
+    // Sin esta lista, Astro no se fía del dominio de la petición: en Vercel cree
+    // que la web está en http://localhost y lib/origin.ts rechaza los envíos de
+    // la propia web (formularios, carrito y panel). Si la web estrena dominio,
+    // hay que añadirlo aquí.
+    allowedDomains: [
+      { protocol: "https", hostname: "motokass.com" },
+      { protocol: "https", hostname: "**.motokass.com" },
+      { protocol: "https", hostname: "*.vercel.app" },
+    ],
   },
   vite: {
     optimizeDeps: {

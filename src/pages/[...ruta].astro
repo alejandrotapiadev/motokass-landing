@@ -1,0 +1,11 @@
+---
+/**
+ * Aquí llega todo lo que no tiene página propia, y se responde con la 404.
+ *
+ * Parece que sobra, pero hace falta: a una dirección sin página, Vercel le pone
+ * el código 404 aunque el middleware conteste otra cosa. Sin este archivo, las
+ * direcciones antiguas (/CitaPrevia, /Ofertas… en lib/redirects.ts) dejan al
+ * visitante en una página vacía en vez de llevarlo a la nueva.
+ */
+return Astro.rewrite("/404");
+---

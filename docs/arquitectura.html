@@ -349,7 +349,7 @@
     <div class="sec-head">
       <span class="num">03</span>
       <h2>Mapa de rutas</h2>
-      <p>Las direcciones antiguas siguen funcionando: redirigen a la nueva (<code>src/lib/redirects.ts</code>). En rojo, lo añadido desde septiembre de 2026.</p>
+      <p>Las direcciones antiguas siguen funcionando: redirigen a la nueva (<code>src/lib/redirects.ts</code>). Las recoge <code>src/pages/[...ruta].astro</code>, porque Vercel responde 404 a lo que no tiene página. En rojo, lo añadido desde septiembre de 2026.</p>
     </div>
     <div class="routes">
       <div class="card route-group">
@@ -647,6 +647,7 @@
       <span class="num">09</span>
       <h2>Ramas y entornos</h2>
       <p>Cada push a GitHub despliega automáticamente en Vercel. Las previews están protegidas con Vercel Authentication.</p>
+      <p><b>Si la web estrena dominio</b>, añádelo a <code>allowedDomains</code> en <code>astro.config.mjs</code>: los formularios, el carrito y el panel solo aceptan envíos desde los dominios de esa lista.</p>
     </div>
     <div class="envs">
       <div class="env">
@@ -745,7 +746,6 @@
       <p>Requieren datos o decisiones del negocio. Regla del proyecto: no se inventa información.</p>
     </div>
     <ul class="checklist">
-      <li>Aplicar en Supabase las tres migraciones de diciembre, por orden de fecha (<code>20261228</code>, <code>20261229</code>, <code>20261230</code>).</li>
       <li>Nombre completo del titular (<code>SITE.legalName</code>) y régimen de IVA (<code>invoices.vatRegime</code>).</li>
       <li>Revisión legal de las condiciones de venta y la privacidad.</li>
       <li>Verificar Stripe y poner sus claves en Vercel.</li>
