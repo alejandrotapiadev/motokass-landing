@@ -340,8 +340,9 @@ export function getCategory(slug: string): EquipmentCategory | undefined {
 /** Raíz de la tienda: listado de todas las categorías ("Todos"). */
 export const SHOP_URL = "/equipamiento";
 
+/** Los recambios se buscan por moto, en su propia página. */
 export function categoryUrl(slug: string, type?: string): string {
-  return `${SHOP_URL}/${slug}${type ? `?tipo=${encodeURIComponent(type)}` : ""}`;
+  return `${slug === SPARES_CATEGORY ? "/recambios" : `${SHOP_URL}/${slug}`}${type ? `?tipo=${encodeURIComponent(type)}` : ""}`;
 }
 
 /** Tipos de todas las categorías activas (sin repetir) para el filtro "Tipo" de "Todos". */

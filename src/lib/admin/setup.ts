@@ -1,7 +1,9 @@
 /** «Listo para abrir»: qué falta para vender online (solo servidor). Nunca enseña claves. */
 import { getSizeGuides } from "../catalog/size-guides-repo";
+import { aiReady } from "../ai/model";
 import { invoicesReady } from "../commerce/invoices";
 import type { Dashboard } from "../commerce/orders-repo";
+import { paymentBlock } from "../commerce/readiness";
 import { STORE_CONFIG } from "../commerce/store-config";
 import { optionalRpc } from "../db";
 import { SITE } from "../site";
@@ -34,7 +36,8 @@ export async function setupChecks(dashboard: Dashboard | null): Promise<CheckGro
     getSizeGuides(),
   ]);
   const { legalTermsReviewed, onlinePaymentEnabled, invoices } = STORE_CONFIG;
-  const stripeKey = String(env.STRIPE_SECRET_KEY ?? "");
+  const stripeKey = has(env.STRIPE_SECRET_KEY);
+  const blocked = stripeKey ? paymentBlock() : null;
   const live = dashboard?.products_live ?? 0;
   const real = guides.filter((g) => !g.id.startsWith("mock-")).length;
   return [
@@ -59,7 +62,7 @@ export async function setupChecks(dashboard: Dashboard | null): Promise<CheckGro
     {
       title: "Cobros",
       checks: [
-        { ok: stripeKey.startsWith("sk_live_"), label: stripeKey && !stripeKey.startsWith("sk_live_") ? "Clave de Stripe: es de pruebas" : "Clave de Stripe", todo: "Verifica la cuenta de Stripe y pon la clave real en Vercel, solo en Production (STRIPE_SECRET_KEY)." },
+        { ok: stripeKey && !blocked, label: "Clave de Stripe", todo: blocked ?? "Verifica la cuenta de Stripe y pon la clave real en Vercel, solo en Production (STRIPE_SECRET_KEY)." },
         { ok: has(env.STRIPE_WEBHOOK_SECRET), label: "Avisos de Stripe", todo: `Crea en Stripe el webhook a ${SITE.url}/api/webhooks/stripe y guarda su secreto (STRIPE_WEBHOOK_SECRET).` },
         { ok: onlinePaymentEnabled, label: "Interruptor de pago online", todo: "Es lo último: onlinePaymentEnabled en store-config.ts. Mientras tanto, los pedidos llegan por WhatsApp." },
       ],
@@ -77,6 +80,7 @@ export async function setupChecks(dashboard: Dashboard | null): Promise<CheckGro
         { ok: has(env.RESEND_API_KEY, env.RESEND_FROM), label: "Envío de emails", todo: "Falta la clave de Resend (RESEND_API_KEY y RESEND_FROM)." },
         { ok: has(env.STORE_ORDERS_EMAIL || env.TALLER_EMAIL), label: "Buzón de la tienda", todo: "Di a qué correo llegan los pedidos (STORE_ORDERS_EMAIL)." },
         { ok: has(env.WHATSAPP_NUMBER), label: "WhatsApp", todo: "Falta el número (WHATSAPP_NUMBER)." },
+        { ok: aiReady(), label: "Asistente de la web", todo: "Sin GROQ_API_KEY el chat manda a WhatsApp.", optional: true },
         { ok: has(env.CRON_SECRET), label: "Tareas diarias", todo: "Sin CRON_SECRET no salen los avisos de stock ni se repasan los cobros." },
         { ok: has(env.ORDER_LINK_SECRET), label: "Firma propia de los enlaces de pedido", todo: "Conviene poner ORDER_LINK_SECRET antes de abrir: si cambia, los enlaces ya enviados dejan de abrir el pedido.", optional: true },
       ],

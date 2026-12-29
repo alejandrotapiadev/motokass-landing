@@ -218,7 +218,7 @@ function oneTypo(a: string, b: string): boolean {
   return ra.slice(1) === rb.slice(1) || ra === rb.slice(1) || ra.slice(1) === rb;
 }
 
-function termMatches(term: string, haystackWords: string[], fuzzy = false): boolean {
+export function termMatches(term: string, haystackWords: string[], fuzzy = false): boolean {
   const options = [term, ...(SYNONYMS[term] ?? [])];
   return options.some((opt) => {
     const t = stem(opt);

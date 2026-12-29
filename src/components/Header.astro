@@ -15,7 +15,8 @@ interface Props {
 }
 const { variant = "store" } = Astro.props;
 
-const path = Astro.url.pathname.toLowerCase();
+// Las fichas de recambio cuelgan de /equipamiento, pero su sección es Recambios
+const path = Astro.url.pathname.toLowerCase().replace(/^\/equipamiento(?=\/recambios\/)/, "");
 const isActive = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
 const megaMenu = getMegaMenu();
 const categories = getActiveCategories();

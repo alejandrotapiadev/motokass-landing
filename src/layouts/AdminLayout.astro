@@ -7,11 +7,12 @@ import "../styles/global.css";
 import "../styles/admin.css";
 import Icon from "../components/ui/Icon.astro";
 import { hasDatabase, type Panel } from "../lib/admin/panel";
+import { BLOG_ENABLED } from "../lib/site";
 
 interface Props {
   title: string;
   /** Sección marcada en el menú. */
-  on: "hoy" | "pedidos" | "productos" | "stock" | "devoluciones" | "motos" | "citas" | "facturas" | "opiniones" | "ajustes";
+  on: "hoy" | "pedidos" | "productos" | "stock" | "devoluciones" | "motos" | "citas" | "facturas" | "opiniones" | "blog" | "ajustes";
   panel: Panel;
 }
 
@@ -27,6 +28,7 @@ const NAV: { key: Props["on"]; label: string; icon: string; count?: number }[] =
   { key: "citas", label: "Citas de taller", icon: "calendar", count: appointments },
   { key: "facturas", label: "Facturas", icon: "doc" },
   { key: "opiniones", label: "Opiniones", icon: "star", count: d?.reviews_pending },
+  ...(BLOG_ENABLED ? [{ key: "blog" as const, label: "Blog", icon: "edit" }] : []),
   { key: "ajustes", label: "Ajustes", icon: "settings" },
 ];
 const waiting = NAV.reduce((sum, n) => sum + (n.count ?? 0), 0);

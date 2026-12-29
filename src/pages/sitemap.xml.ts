@@ -2,9 +2,10 @@ export const prerender = false;
 import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
 import { getAllMotorcycles } from "@/lib/catalog/motorcycles";
-import { getActiveCategories } from "@/lib/catalog/equipment-categories";
+import { SPARES_CATEGORY, categoryUrl, getActiveCategories } from "@/lib/catalog/equipment-categories";
 import { EQUIPMENT_USES, productUses, useUrl } from "@/lib/catalog/equipment-uses";
 import { getAllProducts, getBrands } from "@/lib/catalog/equipment";
+import { STORE_CONFIG } from "@/lib/commerce/store-config";
 import { BLOG_ENABLED, COMPARE_ENABLED, SITE } from "@/lib/site";
 
 /**
@@ -26,18 +27,23 @@ export const GET: APIRoute = async () => {
     { path: "/", priority: 1.0, changefreq: "weekly" },
     { path: "/catalogo", priority: 0.9, changefreq: "weekly" },
     { path: "/equipamiento", priority: 0.9, changefreq: "weekly" },
+    { path: "/recambios", priority: 0.8, changefreq: "weekly" },
     { path: "/taller", priority: 0.8, changefreq: "monthly" },
     { path: "/ofertas", priority: 0.8, changefreq: "weekly" },
     { path: "/contacto", priority: 0.7, changefreq: "monthly" },
     { path: "/cita-previa", priority: 0.7, changefreq: "monthly" },
+    { path: "/envios", priority: 0.6, changefreq: "monthly" },
+    { path: "/guia-de-tallas", priority: 0.6, changefreq: "monthly" },
     { path: "/faq", priority: 0.6, changefreq: "monthly" },
   ];
 
+  // En borrador no se indexan
+  if (STORE_CONFIG.legalTermsReviewed) entries.push({ path: "/condiciones-venta", priority: 0.3, changefreq: "monthly" });
   if (COMPARE_ENABLED) entries.push({ path: "/comparar", priority: 0.6, changefreq: "monthly" });
 
   for (const m of getAllMotorcycles()) entries.push({ path: m.url, priority: 0.6, changefreq: "monthly" });
 
-  for (const c of getActiveCategories()) entries.push({ path: `/equipamiento/${c.slug}`, priority: 0.8, changefreq: "weekly" });
+  for (const c of getActiveCategories()) if (c.slug !== SPARES_CATEGORY) entries.push({ path: categoryUrl(c.slug), priority: 0.8, changefreq: "weekly" });
 
   // Usos y marcas solo con productos reales: vacíos no se indexan
   const { products, source } = await getAllProducts();

@@ -3,6 +3,7 @@ import type { APIContext, APIRoute } from 'astro';
 
 vi.mock('@/lib/supabase', () => ({ default: {} }));
 vi.mock('@/lib/resend', () => ({ default: {} }));
+vi.mock('@/lib/catalog/search-index', () => ({ getSearchDocs: async () => [] }));
 
 import { POST as chat } from '@/pages/api/chat';
 import { POST as contacto } from '@/pages/api/contacto';
@@ -26,14 +27,14 @@ describe('límite de peticiones de los formularios', () => {
   });
 
   it('usar el chat no gasta los intentos de los demás formularios', async () => {
-    await llamar(chat, '10.0.0.1', 20);
+    await llamar(chat, '10.0.0.1', 12);
     expect(await llamar(contacto, '10.0.0.1')).toEqual([400]);
     expect(await llamar(cita, '10.0.0.1')).toEqual([400]);
     expect(await llamar(suscripcion, '10.0.0.1')).toEqual([400]);
   });
 
   it.each([
-    ['chat', chat, 20, '10.0.1.1'],
+    ['chat', chat, 12, '10.0.1.1'],
     ['contacto', contacto, 6, '10.0.1.2'],
     ['cita', cita, 5, '10.0.1.3'],
     ['suscripción', suscripcion, 3, '10.0.1.4'],

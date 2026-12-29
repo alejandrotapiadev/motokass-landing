@@ -1,0 +1,78 @@
+---
+/** Blog: la IA escribe un borrador cada lunes y aquí se decide si sale. */
+import AdminLayout from "../../layouts/AdminLayout.astro";
+import { when } from "../../lib/admin/format";
+import { isUuid, openPanel, orNull, runAction } from "../../lib/admin/panel";
+import { BLOG_ENABLED } from "../../lib/site";
+import { deletePost, listPosts, setPostStatus } from "../../lib/supabaseBlog";
+
+const panel = openPanel(Astro);
+if (panel instanceof Response) return panel;
+
+if (Astro.request.method === "POST") {
+  return runAction(Astro, async (form) => {
+    const id = form.get("id")?.toString(), action = form.get("accion")?.toString();
+    if (!isUuid(id)) return { ok: false, text: "Acción no válida." };
+    if (action === "publicar") {
+      await setPostStatus(id, "published");
+      return { ok: true, text: "Artículo publicado." };
+    }
+    if (action === "borrador") {
+      await setPostStatus(id, "draft");
+      return { ok: true, text: "Vuelve a ser un borrador: ya no se ve en la web." };
+    }
+    if (action === "borrar") {
+      await deletePost(id);
+      return { ok: true, text: "Artículo borrado." };
+    }
+    return { ok: false, text: "Acción no válida." };
+  });
+}
+
+const posts = (await orNull(listPosts))?.sort((a, b) => Number(a.status !== "draft") - Number(b.status !== "draft")) ?? null;
+---
+
+<AdminLayout title="Blog" on="blog" panel={panel}>
+  <header class="ad-head"><h1>Blog</h1></header>
+  <p class="notice notice--info note">
+    {BLOG_ENABLED
+      ? "Los borradores los escribe una inteligencia artificial cada lunes. Léelos enteros y comprueba los datos: al publicarlos los firma la tienda."
+      : "El blog está oculto en la web, así que no se escriben borradores. Se activa con BLOG_ENABLED en src/lib/site.ts."}
+  </p>
+  <section class="card ad-list">
+    {posts?.length ? (
+      <ul class="list">
+        {posts.map((p) => (
+          <li>
+            <p><b>{p.title}</b> <span class={`pill pill--${p.status === "draft" ? "a" : "v"}`}>{p.status === "draft" ? "Borrador" : "Publicado"}</span></p>
+            <p class="is-muted">{p.category} · {when(p.status === "draft" ? p.created_at : p.published_at)}</p>
+            <details>
+              <summary class="link">Leer</summary>
+              <div class="prose"><Fragment set:html={p.content} /></div>
+              {p.source_urls?.length > 0 && <p class="is-muted">Noticias que ha usado: {p.source_urls.map((u, i) => <a class="link" href={u} target="_blank" rel="noopener noreferrer nofollow">{i + 1}</a>)}</p>}
+            </details>
+            <form method="POST" class="acts">
+              <input type="hidden" name="id" value={p.id} />
+              {p.status === "draft"
+                ? <button class="btn btn--sm btn--accent" name="accion" value="publicar">Publicar</button>
+                : <button class="btn btn--sm btn--outline" name="accion" value="borrador">Quitar de la web</button>}
+              <button class="btn btn--sm btn--outline" name="accion" value="borrar" data-confirm={`¿Borrar «${p.title}»? No se puede deshacer.`}>Borrar</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    ) : <p class="ad-empty"><b>{posts ? "No hay artículos" : "No se pueden leer los artículos"}</b>{posts ? "Aquí saldrá el borrador de cada lunes." : "Comprueba la conexión con la base de datos."}</p>}
+  </section>
+</AdminLayout>
+
+<style>
+.note { margin-bottom: 1.1rem; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list > li { padding: 1.2rem 1.35rem; border-bottom: 1px solid var(--line); display: grid; gap: .5rem; }
+.list > li:last-child { border-bottom: 0; }
+.list > li > p, details > p { margin: 0; font-size: .94rem; }
+details > p a { margin-right: .5rem; }
+summary { cursor: pointer; font-size: .9rem; }
+.prose { max-width: 72ch; padding: .8rem 0; }
+.acts { display: flex; gap: .7rem; flex-wrap: wrap; margin-top: .3rem; }
+</style>
